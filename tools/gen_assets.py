@@ -102,6 +102,25 @@ DISPLAY={
  "ground":{"rotation":[0,0,0],"translation":[0,2,0],"scale":[0.5]*3},
  "fixed":{"rotation":[0,0,-45],"translation":[-1.6,-1.6,0],"scale":[0.55]*3}}
 
+
+def display_for(name):
+    # У этих двух клинков режущая кромка должна смотреть наружу от игрока.
+    # Поворачиваем модель на 180 градусов вокруг продольной оси рукояти,
+    # не меняя положение и направление самого оружия в руке.
+    result = {
+        key: {"rotation": list(value["rotation"]),
+              "translation": list(value["translation"]),
+              "scale": list(value["scale"])}
+        for key, value in DISPLAY.items()
+    }
+    if name in ("katana", "curved_blade"):
+        for context in ("thirdperson_righthand", "thirdperson_lefthand",
+                        "firstperson_righthand", "firstperson_lefthand"):
+            rotation = result[context]["rotation"]
+            rotation[1] = (rotation[1] + 360) % 360 - 180
+            rotation[1] = -rotation[1]
+    return result
+
 def k(t,r,l,body,w=0): return {"t":t,"r":r,"l":l,"body":body,"w":w}
 def f(t,*v): return {"t":t,"v":list(v)}   # x,y,z, rx,ry,rz
 def move(dur,hit,cancel,dmg,reach,arc,lunge,kb,trail,third,first,heavy=False):
@@ -161,7 +180,7 @@ if __name__=="__main__":
     os.makedirs(os.path.join(ROOT,"assets/bladecraft/textures/item"),exist_ok=True)
     img.save(os.path.join(ROOT,"assets/bladecraft/textures/item/palette.png"))
     for n,fn in SWORDS.items():
-        out(f"assets/bladecraft/models/item/{n}.json",{"gui_light":"front","textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":fn(),"display":DISPLAY})
+        out(f"assets/bladecraft/models/item/{n}.json",{"gui_light":"front","textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":fn(),"display":display_for(n)})
     out("bladecraft/moves.json",build_moves())
     names={"ru_ru":("Катана","Длинный меч","Рапира","Изогнутый клинок","Bladecraft: клинки"),"en_us":("Katana","Longsword","Rapier","Curved Blade","Bladecraft")}
     for lang,(a,b,c,e,d) in names.items():
