@@ -122,15 +122,19 @@ def display_for(name):
               "scale": list(value["scale"])}
         for key, value in DISPLAY.items()
     }
-    if name in ("katana", "curved_blade"):
+    if name == "katana":
         for context in ("thirdperson_righthand", "thirdperson_lefthand",
                         "firstperson_righthand", "firstperson_lefthand"):
             rotation = result[context]["rotation"]
             rotation[1] = -rotation[1]
     if name == "curved_blade":
-        # Компенсируем перенос геометрии, чтобы хват и положение в руке не изменились.
-        for transform in result.values():
-            transform["translation"][1] += 5.0
+        # В третьем лице длинная ось клинка идёт назад по плечу, а не вверх.
+        # Не добавляем +5 к переводу: это смещало предмет относительно кисти.
+        for context in ("thirdperson_righthand", "thirdperson_lefthand"):
+            result[context]["rotation"] = [90, 0, 0]
+        # Смещённая геометрия компенсируется только в инвентарных/предметных видах.
+        for context in ("gui", "ground", "fixed"):
+            result[context]["translation"][1] += 5.0
     return result
 
 def k(t,r,l,body,w=0): return {"t":t,"r":r,"l":l,"body":body,"w":w}
