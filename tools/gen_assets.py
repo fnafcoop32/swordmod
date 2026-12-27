@@ -117,7 +117,6 @@ def display_for(name):
         for context in ("thirdperson_righthand", "thirdperson_lefthand",
                         "firstperson_righthand", "firstperson_lefthand"):
             rotation = result[context]["rotation"]
-            rotation[1] = (rotation[1] + 360) % 360 - 180
             rotation[1] = -rotation[1]
     return result
 
