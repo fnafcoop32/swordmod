@@ -46,7 +46,52 @@ def rapier():
     e += [sym(1.1,0.6,5.4,18,"steel"), sym(0.8,0.5,18,27,"steel"), sym(0.3,0.75,5.4,25,"edge"),
           sym(0.45,0.4,27,31,"edge")]
     return e
-SWORDS={"katana":katana,"longsword":longsword,"rapier":rapier}
+def curved_blade():
+    # Узкая белая рукоять и длинный изогнутый клинок без гарды.
+    e=[
+        box(7.62,-4.8,7.35,8.38,-3.9,8.65,"edge"),
+        box(7.48,-3.9,7.35,8.52,3.9,8.65,"ray"),
+        box(7.55,3.9,7.30,8.45,5.2,8.70,"edge"),
+        box(7.30,5.0,7.20,8.70,6.1,8.80,"black"),
+        box(7.18,6.0,7.18,8.82,7.4,8.82,"black"),
+    ]
+    # Срезы формируют плавную дугу: спинка почти прямая, режущая кромка
+    # выступает наружу и постепенно сходит в остриё.
+    profile=[
+        (7.4,8.8,0.05,1.25,1.15),
+        (8.8,10.2,0.12,1.75,1.12),
+        (10.2,11.6,0.25,2.20,1.08),
+        (11.6,13.0,0.42,2.62,1.04),
+        (13.0,14.4,0.60,2.92,1.00),
+        (14.4,15.8,0.78,3.18,0.96),
+        (15.8,17.2,0.94,3.34,0.92),
+        (17.2,18.6,1.06,3.40,0.88),
+        (18.6,20.0,1.10,3.36,0.84),
+        (20.0,21.4,1.06,3.22,0.80),
+        (21.4,22.8,0.96,2.98,0.76),
+        (22.8,24.2,0.82,2.66,0.72),
+        (24.2,25.6,0.66,2.28,0.68),
+        (25.6,27.0,0.48,1.88,0.64),
+        (27.0,28.2,0.32,1.45,0.58),
+        (28.2,29.3,0.22,1.06,0.52),
+        (29.3,30.2,0.14,0.72,0.46),
+        (30.2,31.0,0.08,0.40,0.38),
+        (31.0,31.6,0.04,0.12,0.28),
+    ]
+    for y0,y1,dx,w,t in profile:
+        cx=8+dx
+        left,right=cx-w/2,cx+w/2
+        z0,z1=8-t/2,8+t/2
+        e.append(box(left,y0,z0,right,y1,z1,"black"))
+        # Светлая широкая фаска с одной стороны, как на референсе.
+        bevel=min(w*0.42,1.15)
+        e.append(box(right-bevel,y0,z0-0.035,right+0.025,y1,z1+0.035,"steel"))
+        e.append(box(right-0.26,y0,z0-0.075,right+0.055,y1,z1+0.075,"edge"))
+        # Тёмная линия вдоль спинки подчёркивает толщину клинка.
+        e.append(box(left-0.025,y0,z0-0.025,left+0.22,y1,z1+0.025,"dark"))
+    return e
+
+SWORDS={"katana":katana,"longsword":longsword,"rapier":rapier,"curved_blade":curved_blade}
 
 DISPLAY={
  "thirdperson_righthand":{"rotation":[0,-90,10],"translation":[0,4,0.5],"scale":[0.85]*3},
@@ -92,7 +137,21 @@ def build_moves():
       stab(9,4,-0.2,-0.25,0.75,0.3,-8),
       move(16,7,13,1.3,3.6,110,0.5,0.5,slash(35,-100,100), tp(16,7,RG,([-60,-70,0],[10,0,-30],-20),([-105,55,20],[45,0,-50],45)), fp(16,7,[-0.55,-0.1,0,-30,-20,65],[0.3,0.3,-0.2,-20,20,-60]))],
       move(20,10,18,2.1,5.0,35,1.3,0.9,thrust(0,0,4.8), tp(20,10,RG,([-20,20,20],[-20,0,-40],65),([-95,-15,0],[75,0,-55],-5),-75,-90), fp(20,10,[0.2,-0.1,0.45,-60,10,-20],[-0.45,0.15,-1.1,-90,5,10]),True))
-    return {"katana":katana_s,"longsword":long_s,"rapier":rapier_s}
+    CG=([-55,-30,0],[-60,38,0],12)
+    curved_s=style([210,220,235],CG,[
+      move(10,4,7,0.9,3.3,145,0.35,0.4,slash(-35,120,-100,0.9,2.7),
+           tp(10,4,CG,([-105,45,20],[-76,52,0],28),([-55,-60,0],[-48,0,0],-32)),
+           fp(10,4,[0.25,0.12,0,-12,18,-50],[-0.7,-0.1,-0.1,-32,-22,70])),
+      move(10,4,7,0.92,3.3,145,0.35,0.4,slash(30,-100,120,0.9,2.7),
+           tp(10,4,CG,([-72,-62,0],[-60,-6,0],-38),([-98,50,24],[-58,28,0],38)),
+           fp(10,4,[-0.58,-0.05,0,-22,-12,68],[0.32,0.18,-0.12,-18,18,-60])),
+      move(15,6,12,1.4,3.6,155,0.55,0.7,slash(-88,145,-68,1.0,3.0),
+           tp(15,6,CG,([-175,-8,0],[-160,26,0],8),([-28,-12,0],[-32,26,0],-4)),
+           fp(15,6,[-0.28,0.42,0.1,28,0,-4],[-0.42,-0.3,-0.25,-88,0,8]))
+    ], move(21,10,19,2.1,4.0,195,0.8,1.0,slash(0,170,-170,1.0,3.3),
+           tp(21,10,CG,([-80,72,28],[-70,70,0],68),([-82,-70,0],[-68,-28,0],-68)),
+           fp(21,10,[0.28,-0.04,0.1,-58,32,-76],[-0.9,0,-0.22,-72,-32,80]),True))
+    return {"katana":katana_s,"longsword":long_s,"rapier":rapier_s,"curved_blade":curved_s}
 
 if __name__=="__main__":
     img=Image.new("RGBA",(16,16),(0,0,0,0))
@@ -104,13 +163,13 @@ if __name__=="__main__":
     for n,fn in SWORDS.items():
         out(f"assets/bladecraft/models/item/{n}.json",{"gui_light":"front","textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":fn(),"display":DISPLAY})
     out("bladecraft/moves.json",build_moves())
-    names={"ru_ru":("Катана","Длинный меч","Рапира","Bladecraft: клинки"),"en_us":("Katana","Longsword","Rapier","Bladecraft")}
-    for lang,(a,b,c,d) in names.items():
-        out(f"assets/bladecraft/lang/{lang}.json",{"item.bladecraft.katana":a,"item.bladecraft.longsword":b,"item.bladecraft.rapier":c,"itemGroup.bladecraft":d,
+    names={"ru_ru":("Катана","Длинный меч","Рапира","Изогнутый клинок","Bladecraft: клинки"),"en_us":("Katana","Longsword","Rapier","Curved Blade","Bladecraft")}
+    for lang,(a,b,c,e,d) in names.items():
+        out(f"assets/bladecraft/lang/{lang}.json",{"item.bladecraft.katana":a,"item.bladecraft.longsword":b,"item.bladecraft.rapier":c,"item.bladecraft.curved_blade":e,"itemGroup.bladecraft":d,
             "subtitles.bladecraft.swing":"Взмах клинка" if lang=="ru_ru" else "Blade swings",
             "subtitles.bladecraft.hit":"Удар клинком" if lang=="ru_ru" else "Blade hits"})
-    for n,pattern in {"katana":["  I"," I ","S  "],"longsword":[" I "," I ","ISI"],"rapier":["  I","GI ","SG "]}.items():
-        keys={"I":"minecraft:iron_ingot","S":"minecraft:stick","G":"minecraft:gold_ingot"}
+    for n,pattern in {"katana":["  I"," I ","S  "],"longsword":[" I "," I ","ISI"],"rapier":["  I","GI ","SG "],"curved_blade":[" I ","QI "," S "]}.items():
+        keys={"I":"minecraft:iron_ingot","S":"minecraft:stick","G":"minecraft:gold_ingot","Q":"minecraft:quartz"}
         out(f"data/bladecraft/recipe/{n}.json",{"type":"minecraft:crafting_shaped","category":"equipment","pattern":pattern,
             "key":{c:{"item":v} for c,v in keys.items() if any(c in r for r in pattern)},"result":{"id":f"bladecraft:{n}","count":1}})
     out("data/minecraft/tags/item/swords.json",{"values":[f"bladecraft:{n}" for n in SWORDS]})

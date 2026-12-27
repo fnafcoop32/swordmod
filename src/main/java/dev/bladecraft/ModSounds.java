@@ -14,7 +14,7 @@ public final class ModSounds {
     private static final Map<String, DeferredHolder<SoundEvent, SoundEvent>> ALL = new HashMap<>();
 
     static {
-        for (String style : new String[] {"katana", "longsword", "rapier"})
+        for (String style : new String[] {"katana", "longsword", "rapier", "curved_blade"})
             for (String kind : new String[] {"swing", "heavy", "hit", "heavy_hit"}) {
                 String name = style + "_" + kind;
                 ALL.put(name, SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(

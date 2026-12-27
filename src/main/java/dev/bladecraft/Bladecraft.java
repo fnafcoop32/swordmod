@@ -17,6 +17,7 @@ public class Bladecraft {
     public static final DeferredItem<StyleSwordItem> KATANA = sword("katana", 3, -2.0f);
     public static final DeferredItem<StyleSwordItem> LONGSWORD = sword("longsword", 4, -2.8f);
     public static final DeferredItem<StyleSwordItem> RAPIER = sword("rapier", 2, -1.6f);
+    public static final DeferredItem<StyleSwordItem> CURVED_BLADE = sword("curved_blade", 3, -2.0f);
 
     private static DeferredItem<StyleSwordItem> sword(String name, int damage, float speed) {
         return ITEMS.register(name, () -> new StyleSwordItem(name, Tiers.IRON,
@@ -33,6 +34,7 @@ public class Bladecraft {
                     out.accept(KATANA.get());
                     out.accept(LONGSWORD.get());
                     out.accept(RAPIER.get());
+                    out.accept(CURVED_BLADE.get());
                 }).build());
         TABS.register(modBus);
         modBus.addListener(Network::register);

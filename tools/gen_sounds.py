@@ -51,6 +51,11 @@ def build(style, kind, rng):
         if kind == "heavy": return mix((whoosh(rng, .7, 120*k, 1700*k, .55, 1.8), 1, 0), (ring(rng, .7, 520*k, 6), .15, .32))
         if kind == "hit": return mix((thud(rng, .3, 130*k), 1, 0), (ring(rng, .5, 780*k, 9), .45, 0))
         return mix((thud(rng, .55, 80*k), 1, 0), (ring(rng, 1.1, 430*k, 3.5), .7, 0), (thud(rng, .3, 55), .7, .06))
+    if style == "curved_blade":  # звонкая, быстрая дуга с металлической кромкой
+        if kind == "swing": return mix((whoosh(rng, .22, 700*k, 3900*k, .46, 2.2), 1, 0), (ring(rng, .28, 1750*k, 15), .16, .04))
+        if kind == "heavy": return mix((whoosh(rng, .42, 380*k, 4300*k, .52, 2.1), 1, 0), (ring(rng, .62, 1250*k, 6), .28, .12))
+        if kind == "hit": return mix((thud(rng, .20, 180*k), .85, 0), (ring(rng, .34, 1900*k, 14), .48, 0))
+        return mix((thud(rng, .38, 105*k), 1, 0), (ring(rng, .78, 1180*k, 5), .58, 0), (whoosh(rng, .18, 1100, 4400), .32, 0))
     # рапира: короткий хлёсткий свист и лёгкий звон
     if kind == "swing": return mix((whoosh(rng, .15, 1800*k, 6000*k, .4, 3), 1, 0))
     if kind == "heavy": return mix((whoosh(rng, .32, 900*k, 6500*k, .6, 3), 1, 0), (ring(rng, .45, 3300*k, 9), .25, .15))
@@ -60,7 +65,7 @@ def build(style, kind, rng):
 if __name__ == "__main__":
     os.makedirs(os.path.join(ROOT, "sounds"), exist_ok=True)
     rng = np.random.default_rng(7); events = {}; demo = []
-    for style in ("katana", "longsword", "rapier"):
+    for style in ("katana", "longsword", "rapier", "curved_blade"):
         for kind in ("swing", "heavy", "hit", "heavy_hit"):
             names = []
             for v in range(3):
