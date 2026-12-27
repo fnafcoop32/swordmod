@@ -129,12 +129,14 @@ def display_for(name):
             rotation[1] = -rotation[1]
     if name == "curved_blade":
         # В третьем лице длинная ось клинка идёт назад по плечу, а не вверх.
-        # Не добавляем +5 к переводу: это смещало предмет относительно кисти.
+        # Для хватки оставляем обычную высоту предмета — без лишнего +5.
         for context in ("thirdperson_righthand", "thirdperson_lefthand"):
             result[context]["rotation"] = [90, 0, 0]
-        # Смещённая геометрия компенсируется только в инвентарных/предметных видах.
-        for context in ("gui", "ground", "fixed"):
+        # В первом лице сохраняем прежний разворот кромки и компенсацию геометрии.
+        for context in ("firstperson_righthand", "firstperson_lefthand", "gui", "ground", "fixed"):
             result[context]["translation"][1] += 5.0
+        for context in ("firstperson_righthand", "firstperson_lefthand"):
+            result[context]["rotation"][1] = -result[context]["rotation"][1]
     return result
 
 def k(t,r,l,body,w=0): return {"t":t,"r":r,"l":l,"body":body,"w":w}
