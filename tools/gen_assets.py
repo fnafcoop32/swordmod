@@ -1,0 +1,117 @@
+"""Генерирует 3D-модели, палитру, moves.json и ресурсы. Запуск: python3 tools/gen_assets.py"""
+import json, os
+from PIL import Image
+ROOT = os.path.join(os.path.dirname(__file__), "..", "src", "main", "resources")
+def out(path, data):
+    p = os.path.join(ROOT, path); os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+
+PALETTE = {"steel":(186,196,210),"edge":(240,246,255),"dark":(92,100,118),"gold":(226,176,66),
+ "wrap":(32,30,44),"ray":(214,208,190),"red":(160,36,44),"leather":(96,58,36),"gem":(70,200,255),"black":(22,22,28)}
+NAMES = list(PALETTE)
+
+def box(x0,y0,z0,x1,y1,z1,color,rot=None):
+    i = NAMES.index(color); u, v = (i%4)*4+1, (i//4)*4+1
+    e = {"from":[x0,y0,z0],"to":[x1,y1,z1],
+         "faces":{f:{"uv":[u,v,u+2,v+2],"texture":"#p"} for f in ("north","south","east","west","up","down")}}
+    if rot: e["rotation"] = {"axis":rot[0],"angle":rot[1],"origin":list(rot[2])}
+    return e
+def sym(w,t,y0,y1,color,dx=0):  # центрированный по (8,8) брусок
+    return box(8-w/2+dx,y0,8-t/2,8+w/2+dx,y1,8+t/2,color)
+
+def katana():
+    e=[sym(1.7,1.5,-4.6,-3.6,"gold"), sym(1.3,1.1,-3.6,5,"wrap")]
+    for y in (-2.8,-1.0,0.8,2.6): e.append(box(7.55,y,7.4,8.45,y+0.9,8.6,"ray",("z",45,(8,y+0.45,8))))
+    e += [sym(4.2,3.2,5,5.6,"black"), sym(3.2,4.2,5.05,5.55,"black"), sym(1.7,1.2,5.6,7,"gold")]
+    curve=[0,0,0.1,0.25,0.45,0.7,1.0,1.35]; y=7
+    for i,dx in enumerate(curve):
+        e += [sym(1.3,0.55,y,y+2.75,"steel",-dx), sym(0.55,0.35,y,y+2.75,"edge",0.85-dx), sym(0.4,0.75,y,y+2.75,"dark",-0.75-dx)]
+        y += 2.75
+    e += [sym(1.3,0.45,29,30.2,"edge",-1.5), sym(0.7,0.35,30.2,31.2,"edge",-1.95)]
+    return e
+def longsword():
+    e=[sym(2.6,2.0,-7,-4.6,"gold"), sym(1.0,2.3,-6.3,-5.3,"gem"), sym(1.3,1.3,-4.6,4.6,"leather")]
+    for y in (-2.6,0.4,3.2): e.append(sym(1.6,1.6,y,y+0.6,"gold"))
+    e += [sym(8,1.6,4.6,6.2,"gold"), sym(2.6,2.4,4.2,6.8,"gold"), sym(1.1,2.8,4.9,6.0,"gem"),
+          sym(1.4,1.7,5.0,7.6,"gold",-4.4), sym(1.4,1.7,5.0,7.6,"gold",4.4)]
+    e += [sym(3.0,0.7,6.8,26,"steel"), sym(0.45,0.8,6.8,26,"edge",-1.7), sym(0.45,0.8,6.8,26,"edge",1.7),
+          sym(0.7,0.9,7,21,"dark")]
+    for y,w in ((26,3.2),(27.5,2.4),(29,1.6),(30.4,0.8)): e.append(sym(w,0.6,y,y+1.5,"edge"))
+    return e
+def rapier():
+    e=[sym(1.8,1.8,-3.8,-2.2,"gold"), sym(1.1,1.1,-2.2,4,"red"), sym(7.5,0.8,4,4.8,"gold"),
+       sym(3.6,3.6,4.8,5.4,"gold")]
+    for dx in (-2.6,2.6): e.append(sym(0.6,0.8,-1.5,4.4,"gold",dx))
+    e += [sym(5.8,0.8,-2,-1.4,"gold"), sym(1.2,1.6,-0.2,1.6,"gem",2.6)]
+    e += [sym(1.1,0.6,5.4,18,"steel"), sym(0.8,0.5,18,27,"steel"), sym(0.3,0.75,5.4,25,"edge"),
+          sym(0.45,0.4,27,31,"edge")]
+    return e
+SWORDS={"katana":katana,"longsword":longsword,"rapier":rapier}
+
+DISPLAY={
+ "thirdperson_righthand":{"rotation":[0,-90,10],"translation":[0,4,0.5],"scale":[0.85]*3},
+ "thirdperson_lefthand":{"rotation":[0,90,-10],"translation":[0,4,0.5],"scale":[0.85]*3},
+ "firstperson_righthand":{"rotation":[0,-90,-20],"translation":[1.13,3.2,1.13],"scale":[0.6]*3},
+ "firstperson_lefthand":{"rotation":[0,90,20],"translation":[1.13,3.2,1.13],"scale":[0.6]*3},
+ "gui":{"rotation":[0,0,-45],"translation":[-1.3,-1.3,0],"scale":[0.46]*3},
+ "ground":{"rotation":[0,0,0],"translation":[0,2,0],"scale":[0.5]*3},
+ "fixed":{"rotation":[0,0,-45],"translation":[-1.6,-1.6,0],"scale":[0.55]*3}}
+
+def k(t,r,l,body,w=0): return {"t":t,"r":r,"l":l,"body":body,"w":w}
+def f(t,*v): return {"t":t,"v":list(v)}   # x,y,z, rx,ry,rz
+def move(dur,hit,cancel,dmg,reach,arc,lunge,kb,trail,third,first,heavy=False):
+    return dict(duration=dur,hit=hit,cancel=cancel,damage=dmg,reach=reach,arc=arc,lunge=lunge,
+                knockback=kb,trail=trail,third=third,first=first,heavy=heavy)
+def slash(roll,a,b,r0=0.9,r1=2.6): return {"type":"arc","roll":roll,"from":a,"to":b,"r0":r0,"r1":r1}
+def thrust(x,y,l=3.2): return {"type":"thrust","x":x,"y":y,"len":l}
+Z=[0,0,0,0,0,0]
+def fp(dur,hit,wind,end): return [f(0,*Z),f(max(1,hit-2),*wind),f(hit+1,*end),f(int(dur*0.75),*[v*0.8 for v in end]),f(dur,*Z)]
+def tp(dur,hit,guard,wind,end,ww=10,we=-45):   # ww, we: поворот кисти на замахе и в ударе
+    return [k(0,*guard),k(max(1,hit-2),*wind,ww),k(hit+1,*end,we),k(int(dur*0.75),*end,we),k(dur,*guard)]
+
+def style(color,guard,combo,heavy): return {"color":color,"guard":{"r":guard[0],"l":guard[1],"body":guard[2],"w":guard[3] if len(guard)>3 else 0},"combo":combo,"heavy":heavy}
+def build_moves():
+    KG=([-45,-25,0],[-50,40,0],8)
+    katana_s=style([90,190,255],KG,[
+      move(10,4,7,0.85,3.2,130,0.25,0.3,slash(-25,100,-100), tp(10,4,KG,([-110,45,20],[-80,55,0],35),([-60,-65,0],[-55,0,0],-35)), fp(10,4,[0.25,0.15,0,-10,20,-55],[-0.75,-0.1,-0.15,-35,-25,75])),
+      move(10,4,7,0.9,3.2,130,0.25,0.3,slash(25,-100,100), tp(10,4,KG,([-70,-65,0],[-60,0,0],-40),([-100,55,30],[-60,30,0],40)), fp(10,4,[-0.6,-0.05,0,-25,-15,70],[0.35,0.2,-0.15,-20,20,-65])),
+      move(16,7,13,1.5,3.6,100,0.6,0.7,slash(-90,110,-60,1.0,3.0), tp(16,7,KG,([-190,-10,0],[-185,25,0],10),([-30,-15,0],[-35,30,0],-5)), fp(16,7,[-0.3,0.45,0.1,30,0,-5],[-0.45,-0.35,-0.3,-95,0,10])),
+    ], move(22,11,20,2.2,4.0,200,0.9,1.0,slash(-5,170,-170,1.0,3.4), tp(22,11,KG,([-80,75,30],[-70,75,0],70),([-85,-75,0],[-70,-30,0],-70)), fp(22,11,[0.3,-0.05,0.1,-60,35,-80],[-0.95,0,-0.25,-75,-35,85]),True))
+
+    LG=([-55,-30,0],[-60,45,0],10)
+    long_s=style([255,190,70],LG,[
+      move(15,7,11,1.0,3.5,140,0.2,0.6,slash(-40,115,-100,1.0,3.0), tp(15,7,LG,([-165,25,25],[-155,55,0],35),([-40,-55,0],[-45,10,0],-35)), fp(15,7,[0.2,0.35,0,20,15,-40],[-0.8,-0.3,-0.2,-60,-20,60])),
+      move(15,7,11,1.05,3.5,160,0.2,0.6,slash(10,-120,110,1.0,3.0), tp(15,7,LG,([-75,-75,0],[-70,-15,0],-55),([-90,60,20],[-80,50,0],50)), fp(15,7,[-0.65,0,0,-55,-25,80],[0.35,0.1,-0.15,-50,30,-75])),
+      move(22,11,18,1.8,3.9,90,0.55,1.1,slash(-88,140,-65,1.1,3.3), tp(22,11,LG,([-200,-10,0],[-195,30,0],0),([-20,-15,0],[-25,30,0],0)), fp(22,11,[-0.35,0.55,0.15,45,0,0],[-0.45,-0.45,-0.35,-105,0,5])),
+    ], move(28,15,26,2.6,4.0,360,0.3,1.4,slash(0,200,-200,1.0,3.6), tp(28,15,LG,([-90,70,30],[-80,75,0],80),([-90,-70,0],[-80,-25,0],-80)), fp(28,15,[0.35,0,0.15,-70,45,-85],[-1.0,0,-0.2,-80,-45,90]),True))
+
+    RG=([-70,-10,0],[25,0,-35],35,-50)
+    def stab(dur,hit,x,y,dmg,lunge,ry=0):
+        return move(dur,hit,dur-2,dmg,4.0,40,lunge,0.2,thrust(x,y), tp(dur,hit,RG,([-35,15,15],[10,0,-30],55),([-92+y*25,-20+ry,0],[55,0,-45],5),-70,-88), fp(dur,hit,[0.1,-0.05,0.3,-65,5,-10],[-0.4+x*0.3,0.12+y*0.2,-0.75,-88,6,8]))
+    rapier_s=style([255,70,110],RG,[stab(8,3,0.0,0.0,0.6,0.2), stab(8,3,0.25,0.2,0.65,0.2,8),
+      stab(9,4,-0.2,-0.25,0.75,0.3,-8),
+      move(16,7,13,1.3,3.6,110,0.5,0.5,slash(35,-100,100), tp(16,7,RG,([-60,-70,0],[10,0,-30],-20),([-105,55,20],[45,0,-50],45)), fp(16,7,[-0.55,-0.1,0,-30,-20,65],[0.3,0.3,-0.2,-20,20,-60]))],
+      move(20,10,18,2.1,5.0,35,1.3,0.9,thrust(0,0,4.8), tp(20,10,RG,([-20,20,20],[-20,0,-40],65),([-95,-15,0],[75,0,-55],-5),-75,-90), fp(20,10,[0.2,-0.1,0.45,-60,10,-20],[-0.45,0.15,-1.1,-90,5,10]),True))
+    return {"katana":katana_s,"longsword":long_s,"rapier":rapier_s}
+
+if __name__=="__main__":
+    img=Image.new("RGBA",(16,16),(0,0,0,0))
+    for i,n in enumerate(NAMES):
+        for x in range(4):
+            for y in range(4): img.putpixel(((i%4)*4+x,(i//4)*4+y),PALETTE[n]+(255,))
+    os.makedirs(os.path.join(ROOT,"assets/bladecraft/textures/item"),exist_ok=True)
+    img.save(os.path.join(ROOT,"assets/bladecraft/textures/item/palette.png"))
+    for n,fn in SWORDS.items():
+        out(f"assets/bladecraft/models/item/{n}.json",{"gui_light":"front","textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":fn(),"display":DISPLAY})
+    out("bladecraft/moves.json",build_moves())
+    names={"ru_ru":("Катана","Длинный меч","Рапира","Bladecraft: клинки"),"en_us":("Katana","Longsword","Rapier","Bladecraft")}
+    for lang,(a,b,c,d) in names.items():
+        out(f"assets/bladecraft/lang/{lang}.json",{"item.bladecraft.katana":a,"item.bladecraft.longsword":b,"item.bladecraft.rapier":c,"itemGroup.bladecraft":d,
+            "subtitles.bladecraft.swing":"Взмах клинка" if lang=="ru_ru" else "Blade swings",
+            "subtitles.bladecraft.hit":"Удар клинком" if lang=="ru_ru" else "Blade hits"})
+    for n,pattern in {"katana":["  I"," I ","S  "],"longsword":[" I "," I ","ISI"],"rapier":["  I","GI ","SG "]}.items():
+        keys={"I":"minecraft:iron_ingot","S":"minecraft:stick","G":"minecraft:gold_ingot"}
+        out(f"data/bladecraft/recipe/{n}.json",{"type":"minecraft:crafting_shaped","category":"equipment","pattern":pattern,
+            "key":{c:{"item":v} for c,v in keys.items() if any(c in r for r in pattern)},"result":{"id":f"bladecraft:{n}","count":1}})
+    out("data/minecraft/tags/item/swords.json",{"values":[f"bladecraft:{n}" for n in SWORDS]})
+    out("bladecraft.mixins.json",{"required":True,"package":"dev.bladecraft.mixin","compatibilityLevel":"JAVA_21","client":["PlayerModelMixin","ItemInHandLayerMixin"],"injectors":{"defaultRequire":1}})
