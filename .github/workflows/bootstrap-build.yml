@@ -14,10 +14,13 @@ jobs:
           distribution: temurin
           java-version: 21
       - name: Import project sources
+        shell: bash
         run: |
-          if [ -f bootstrap-source.zip ]; then
+          if compgen -G "bootstrap-part-*.b64" > /dev/null; then
+            : > bootstrap-source.zip
+            for part in bootstrap-part-*.b64; do base64 -d "$part" >> bootstrap-source.zip; done
             unzip -oq bootstrap-source.zip -d .
-            rm bootstrap-source.zip
+            rm -f bootstrap-part-*.b64 bootstrap-source.zip
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
