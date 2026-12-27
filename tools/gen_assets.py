@@ -93,6 +93,11 @@ def curved_blade():
         e.append(box(right-bevel,y0,z0-0.035,right+0.025,y1,z1+0.035,"steel"))
         e.append(box(right-0.32,y0,z0-0.075,right+0.055,y1,z1+0.075,"edge"))
         e.append(box(left-0.025,y0,z0-0.025,left+0.28,y1,z1+0.025,"dark"))
+    # Переносим геометрию вниз на 5 пикселей: после удлинения вершина
+    # иначе выходит за лимит BlockModel (Y <= 32) и вся модель не грузится.
+    for part in e:
+        part["from"][1] -= 5.0
+        part["to"][1] -= 5.0
     return e
 
 SWORDS={"katana":katana,"longsword":longsword,"rapier":rapier,"curved_blade":curved_blade}
@@ -122,6 +127,10 @@ def display_for(name):
                         "firstperson_righthand", "firstperson_lefthand"):
             rotation = result[context]["rotation"]
             rotation[1] = -rotation[1]
+    if name == "curved_blade":
+        # Компенсируем перенос геометрии, чтобы хват и положение в руке не изменились.
+        for transform in result.values():
+            transform["translation"][1] += 5.0
     return result
 
 def k(t,r,l,body,w=0): return {"t":t,"r":r,"l":l,"body":body,"w":w}
