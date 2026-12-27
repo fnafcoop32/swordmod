@@ -128,15 +128,14 @@ def display_for(name):
             rotation = result[context]["rotation"]
             rotation[1] = -rotation[1]
     if name == "curved_blade":
-        # В третьем лице длинная ось клинка идёт назад по плечу, а не вверх.
-        # Для хватки оставляем обычную высоту предмета — без лишнего +5.
-        for context in ("thirdperson_righthand", "thirdperson_lefthand"):
-            result[context]["rotation"] = [90, 0, 0]
-        # В первом лице сохраняем прежний разворот кромки и компенсацию геометрии.
+        # Одинаковый разворот кромки в руках, как у катаны.
+        for context in ("thirdperson_righthand", "thirdperson_lefthand",
+                        "firstperson_righthand", "firstperson_lefthand"):
+            result[context]["rotation"][1] = -result[context]["rotation"][1]
+        # Геометрия сдвинута по собственной оси на 5 px для лимита BlockModel.
+        # Компенсируем это только в инвентарных видах, не по вертикали в руке.
         for context in ("firstperson_righthand", "firstperson_lefthand", "gui", "ground", "fixed"):
             result[context]["translation"][1] += 5.0
-        for context in ("firstperson_righthand", "firstperson_lefthand"):
-            result[context]["rotation"][1] = -result[context]["rotation"][1]
     return result
 
 def k(t,r,l,body,w=0): return {"t":t,"r":r,"l":l,"body":body,"w":w}
