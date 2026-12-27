@@ -40,8 +40,11 @@ public abstract class PlayerModelMixin<T extends LivingEntity> extends HumanoidM
         leftArm.z = -Mth.sin(bodyYaw) * 5;
         leftArm.x = Mth.cos(bodyYaw) * 5;
         bladecraft$arm(main, p.r(), side, bodyYaw);
-        // щит или факел во второй руке не трогаем
-        if (player.getOffhandItem().isEmpty()) bladecraft$arm(off, p.l(), side, bodyYaw);
+        // Изогнутый клинок одноручный: свободная рука сохраняет обычную анимацию.
+        // Для остальных стилей оставляем прежнюю двухручную стойку.
+        boolean oneHanded = item.styleId().equals("curved_blade");
+        if (!oneHanded && player.getOffhandItem().isEmpty())
+            bladecraft$arm(off, p.l(), side, bodyYaw);
 
         rightSleeve.copyFrom(rightArm);
         leftSleeve.copyFrom(leftArm);

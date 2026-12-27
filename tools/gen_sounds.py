@@ -19,6 +19,20 @@ def whoosh(rng, dur, lo, hi, peak=0.45, q=2.0):
     env = bell * np.minimum(1, p * 20) * np.minimum(1, (1 - p) * 8)
     x = bandpass(rng.standard_normal(len(t)), lo + (hi - lo) * bell, q) * env
     return x / np.abs(x).max()
+def curved_sweep(rng, dur, start_freq, end_freq):
+    """Тональный свист длинного изогнутого клинка с нисходящим металлическим глиссандо."""
+    t = t_(dur)
+    p = t / max(dur, 1e-6)
+    freq = start_freq + (end_freq - start_freq) * np.power(p, 0.82)
+    phase = 2 * np.pi * np.cumsum(freq) / SR
+    tone = np.sin(phase) + 0.28 * np.sin(phase * 2.03 + 0.3)
+    noise = bandpass(rng.standard_normal(len(t)),
+                     900 + 2300 * np.sin(np.pi * p), 3.2)
+    env = np.power(np.maximum(0, np.sin(np.pi * p)), 1.45)
+    x = (tone * 0.24 + noise * 0.76) * env
+    peak = np.abs(x).max()
+    return x / peak if peak > 1e-9 else x
+
 def ring(rng, dur, base, decay):
     t = t_(dur); out = np.zeros(len(t))
     for ratio, amp in ((1, 1), (1.51, .7), (2.32, .5), (3.07, .35), (4.21, .2)):
@@ -51,11 +65,20 @@ def build(style, kind, rng):
         if kind == "heavy": return mix((whoosh(rng, .7, 120*k, 1700*k, .55, 1.8), 1, 0), (ring(rng, .7, 520*k, 6), .15, .32))
         if kind == "hit": return mix((thud(rng, .3, 130*k), 1, 0), (ring(rng, .5, 780*k, 9), .45, 0))
         return mix((thud(rng, .55, 80*k), 1, 0), (ring(rng, 1.1, 430*k, 3.5), .7, 0), (thud(rng, .3, 55), .7, .06))
-    if style == "curved_blade":  # звонкая, быстрая дуга с металлической кромкой
-        if kind == "swing": return mix((whoosh(rng, .22, 700*k, 3900*k, .46, 2.2), 1, 0), (ring(rng, .28, 1750*k, 15), .16, .04))
-        if kind == "heavy": return mix((whoosh(rng, .42, 380*k, 4300*k, .52, 2.1), 1, 0), (ring(rng, .62, 1250*k, 6), .28, .12))
-        if kind == "hit": return mix((thud(rng, .20, 180*k), .85, 0), (ring(rng, .34, 1900*k, 14), .48, 0))
-        return mix((thud(rng, .38, 105*k), 1, 0), (ring(rng, .78, 1180*k, 5), .58, 0), (whoosh(rng, .18, 1100, 4400), .32, 0))
+    if style == "curved_blade":  # длинный глиссандо и сухой звон широкой кромки
+        if kind == "swing":
+            return mix((curved_sweep(rng, .34, 3900*k, 720*k), 1.0, 0),
+                       (ring(rng, .22, 3050*k, 22), .12, .035))
+        if kind == "heavy":
+            return mix((curved_sweep(rng, .58, 3350*k, 360*k), .9, 0),
+                       (thud(rng, .28, 72*k), .45, .16),
+                       (ring(rng, .62, 640*k, 4.2), .34, .18))
+        if kind == "hit":
+            return mix((thud(rng, .18, 245*k), .72, 0),
+                       (ring(rng, .42, 3150*k, 19), .75, .015))
+        return mix((thud(rng, .42, 62*k), 1.0, 0),
+                   (ring(rng, .92, 520*k, 3.2), .72, .02),
+                   (curved_sweep(rng, .22, 1750*k, 420*k), .32, .04))
     # рапира: короткий хлёсткий свист и лёгкий звон
     if kind == "swing": return mix((whoosh(rng, .15, 1800*k, 6000*k, .4, 3), 1, 0))
     if kind == "heavy": return mix((whoosh(rng, .32, 900*k, 6500*k, .6, 3), 1, 0), (ring(rng, .45, 3300*k, 9), .25, .15))
