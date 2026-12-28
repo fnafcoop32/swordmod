@@ -28,8 +28,8 @@ public final class StaminaHud implements LayeredDraw.Layer {
         for (int i = 0; i < 10; i++) {
             int px = x + i * 10;
             boolean filled = i < full;
-            int color = filled ? (value < Stamina.DODGE_COST ? 0xFFFFA34D : 0xFF67E6FF) : 0xFF39424F;
-            int edge = filled ? 0xFF152A35 : 0xFF1A202A;
+            int color = filled ? (value < Stamina.DODGE_COST ? 0xFFA34D : 0x67E6FF) : 0xFF39424F;
+            int edge = filled ? 0x152A35 : 0x1A202A;
             g.fill(px, y, px + 8, y + 12, (a << 24) | edge);
             // Pixel-art lightning bolt, with a bright core when charged.
             g.fill(px + 4, y + 1, px + 7, y + 3, (a << 24) | color);
@@ -37,8 +37,8 @@ public final class StaminaHud implements LayeredDraw.Layer {
             g.fill(px + 1, y + 5, px + 5, y + 7, (a << 24) | color);
             g.fill(px + 3, y + 7, px + 5, y + 9, (a << 24) | color);
             g.fill(px + 1, y + 9, px + 4, y + 11, (a << 24) | color);
-            if (filled) g.fill(px + 5, y + 1, px + 6, y + 2, (a << 24) | 0xFFEFFFFF);
+            if (filled) g.fill(px + 5, y + 1, px + 6, y + 2, (a << 24) | 0xEFFFFF);
         }
-        g.fill(x - 1, y + 13, x + 99, y + 14, ((int) (alpha * 110) << 24) | 0xFF11151D);
+        g.fill(x - 1, y + 13, x + 99, y + 14, ((int) (alpha * 110) << 24) | 0x11151D);
     }
 }
