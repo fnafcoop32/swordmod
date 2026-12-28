@@ -63,7 +63,7 @@ public final class AbilityAnimations {
         ResourceLocation resource = id(animation + suffix);
         if (controller.triggerAnimation(resource)) return true;
         // Dodge clips are intentionally handedness-neutral; all other clips have mirrored variants.
-        return suffix.isEmpty() || animation.startsWith("dodge_") && controller.triggerAnimation(id(animation));
+        return !suffix.isEmpty() && animation.startsWith("dodge_") && controller.triggerAnimation(id(animation));
     }
 
     /** Starts the weapon-specific attack, heavy swing or parry clip. */
