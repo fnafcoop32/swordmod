@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.SimpleContainer;
 
 /** Кузница хранит вложенные предметы в собственном BlockEntity. */
 public final class RunicForgeBlock extends BaseEntityBlock {
@@ -68,7 +69,13 @@ public final class RunicForgeBlock extends BaseEntityBlock {
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock()) && !level.isClientSide
                 && level.getBlockEntity(pos) instanceof RunicForgeBlockEntity forge) {
-            Containers.dropContents(level, pos, forge);
+            // Выход кузни — вычисляемый превью-слот. При разрушении дропаем только реальные входы,
+            // иначе можно было бы получить готовый меч вместе с исходным мечом и руной.
+            SimpleContainer drops = new SimpleContainer(2);
+            drops.setItem(0, forge.removeItemNoUpdate(RunicForgeBlockEntity.WEAPON_SLOT));
+            drops.setItem(1, forge.removeItemNoUpdate(RunicForgeBlockEntity.RUNE_SLOT));
+            Containers.dropContents(level, pos, drops);
+            forge.setItem(RunicForgeBlockEntity.OUTPUT_SLOT, ItemStack.EMPTY);
             level.updateNeighbourForOutputSignal(pos, this);
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
@@ -98,5 +105,17 @@ public final class RunicForgeBlock extends BaseEntityBlock {
 
     public static boolean isMatchingPair(ItemStack weapon, ItemStack rune) {
         return abilityFor(weapon, rune) != null;
+    }
+
+    /** Создаёт реальный предмет результата с записанной способностью или EMPTY. */
+    public static ItemStack createResult(ItemStack weapon, ItemStack rune) {
+        if (!(weapon.getItem() instanceof StyleSwordItem sword)) return ItemStack.EMPTY;
+        String ability = abilityFor(weapon, rune);
+        if (ability == null || !sword.canAddAbility(weapon, ability)) return ItemStack.EMPTY;
+
+        ItemStack result = weapon.copy();
+        result.setCount(1);
+        if (!sword.addAbility(result, ability)) return ItemStack.EMPTY;
+        return result;
     }
 }

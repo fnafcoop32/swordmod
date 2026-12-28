@@ -12,11 +12,10 @@ import net.minecraft.world.item.ItemStack;
 public final class RunicForgeMenu extends AbstractContainerMenu {
     private final Container input;
     private final RunicForgeBlockEntity forge;
-    private final SimpleContainer output = new SimpleContainer(1);
 
     /** Клиентский конструктор, используемый MenuType. */
     public RunicForgeMenu(int id, Inventory inventory) {
-        this(id, inventory, new SimpleContainer(2), null);
+        this(id, inventory, new SimpleContainer(3), null);
     }
 
     /** Серверный конструктор, использующий постоянное хранилище блока. */
@@ -52,13 +51,13 @@ public final class RunicForgeMenu extends AbstractContainerMenu {
             @Override public int getMaxStackSize() { return 1; }
         });
 
-        addSlot(new Slot(output, 0, 168, 54) {
+        addSlot(new Slot(input, RunicForgeBlockEntity.OUTPUT_SLOT, 168, 54) {
             @Override public boolean mayPlace(ItemStack stack) { return false; }
             @Override public boolean mayPickup(Player player) {
-                return RunicForgeMenu.this.canCraft();
+                return !RunicForgeMenu.this.input.getItem(RunicForgeBlockEntity.OUTPUT_SLOT).isEmpty();
             }
             @Override public void onTake(Player player, ItemStack stack) {
-                RunicForgeMenu.this.consumeInputs(stack);
+                RunicForgeMenu.this.consumeInputs(player, stack);
                 super.onTake(player, stack);
             }
         });
@@ -79,42 +78,39 @@ public final class RunicForgeMenu extends AbstractContainerMenu {
     }
 
     private void updateResult() {
-        ItemStack weapon = input.getItem(RunicForgeBlockEntity.WEAPON_SLOT);
-        ItemStack rune = input.getItem(RunicForgeBlockEntity.RUNE_SLOT);
-        ItemStack preview = ItemStack.EMPTY;
-
-        if (weapon.getItem() instanceof StyleSwordItem sword) {
-            String ability = RunicForgeBlock.abilityFor(weapon, rune);
-            if (ability != null && sword.canAddAbility(weapon, ability)) {
-                preview = weapon.copy();
-                preview.setCount(1);
-                sword.addAbility(preview, ability);
-            }
+        if (forge != null) {
+            forge.refreshResult();
+            return;
         }
-
-        if (!ItemStack.matches(output.getItem(0), preview)) {
-            output.setItem(0, preview);
+        ItemStack preview = RunicForgeBlock.createResult(
+                input.getItem(RunicForgeBlockEntity.WEAPON_SLOT),
+                input.getItem(RunicForgeBlockEntity.RUNE_SLOT));
+        if (!ItemStack.matches(input.getItem(RunicForgeBlockEntity.OUTPUT_SLOT), preview)) {
+            input.setItem(RunicForgeBlockEntity.OUTPUT_SLOT, preview);
         }
     }
 
-    private void consumeInputs(ItemStack takenResult) {
-        // Slot.onTake вызывается уже после изъятия результата, поэтому выходной слот здесь пуст.
-        // Проверяем результат по его компонентам и только затем расходуем оба входа.
+    /**
+     * Выход уже взят из третьего слота. Списываем входы только на сервере,
+     * если снятый предмет действительно содержит способность, рассчитанную для этой пары.
+     */
+    private void consumeInputs(Player player, ItemStack takenResult) {
+        if (player.level().isClientSide) return;
+
         ItemStack weapon = input.getItem(RunicForgeBlockEntity.WEAPON_SLOT);
         ItemStack rune = input.getItem(RunicForgeBlockEntity.RUNE_SLOT);
         if (!(weapon.getItem() instanceof StyleSwordItem sword)) return;
 
         String ability = RunicForgeBlock.abilityFor(weapon, rune);
-        if (ability == null || !sword.canAddAbility(weapon, ability)) return;
-
-        ItemStack expected = weapon.copy();
-        expected.setCount(1);
-        if (!sword.addAbility(expected, ability) || !ItemStack.matches(expected, takenResult)) return;
+        if (ability == null || takenResult.isEmpty()
+                || takenResult.getItem() != weapon.getItem()
+                || !sword.hasAbility(takenResult, ability)) {
+            return;
+        }
 
         input.removeItem(RunicForgeBlockEntity.WEAPON_SLOT, 1);
         input.removeItem(RunicForgeBlockEntity.RUNE_SLOT, 1);
         input.setChanged();
-        if (forge != null) forge.setChanged();
         updateResult();
     }
 
@@ -124,7 +120,6 @@ public final class RunicForgeMenu extends AbstractContainerMenu {
         if (container == input) updateResult();
     }
 
-    /** BlockEntity не рассылает ContainerListener, поэтому превью обновляется перед синхронизацией меню. */
     @Override
     public void broadcastChanges() {
         updateResult();
@@ -141,7 +136,7 @@ public final class RunicForgeMenu extends AbstractContainerMenu {
 
     public boolean canCraft() {
         updateResult();
-        return !output.getItem(0).isEmpty();
+        return !input.getItem(RunicForgeBlockEntity.OUTPUT_SLOT).isEmpty();
     }
 
     public boolean hasMatchingInputs() {
@@ -159,15 +154,17 @@ public final class RunicForgeMenu extends AbstractContainerMenu {
         ItemStack moving = slot.getItem();
         ItemStack original = moving.copy();
 
-        if (index == 2) {
+        if (index == RunicForgeBlockEntity.OUTPUT_SLOT) {
             if (!moveItemStackTo(moving, 3, slots.size(), true)) return ItemStack.EMPTY;
             slot.onQuickCraft(moving, original);
-        } else if (index < 2) {
+        } else if (index < 3) {
             if (!moveItemStackTo(moving, 3, slots.size(), true)) return ItemStack.EMPTY;
         } else if (moving.getItem() instanceof StyleSwordItem) {
-            if (!moveItemStackTo(moving, 0, 1, false)) return ItemStack.EMPTY;
+            if (!moveItemStackTo(moving, RunicForgeBlockEntity.WEAPON_SLOT,
+                    RunicForgeBlockEntity.WEAPON_SLOT + 1, false)) return ItemStack.EMPTY;
         } else if (RunicForgeBlock.isSwordRune(moving)) {
-            if (!moveItemStackTo(moving, 1, 2, false)) return ItemStack.EMPTY;
+            if (!moveItemStackTo(moving, RunicForgeBlockEntity.RUNE_SLOT,
+                    RunicForgeBlockEntity.RUNE_SLOT + 1, false)) return ItemStack.EMPTY;
         } else if (index < 30) {
             if (!moveItemStackTo(moving, 30, 39, false)) return ItemStack.EMPTY;
         } else {
