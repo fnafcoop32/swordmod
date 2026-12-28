@@ -70,6 +70,7 @@ public abstract class ItemInHandLayerMixin {
         pose.translate(0, -0.125f, 0.03125f);
         if (item.styleId().equals("katana")) pose.mulPose(Axis.YP.rotationDegrees(180));
         pose.mulPose(Axis.XP.rotationDegrees(angle));
+        AbilityAnimations.applyWeaponMotion(player, arm, pose);
         pose.translate(0, 0.125f, -0.03125f);
     }
 }

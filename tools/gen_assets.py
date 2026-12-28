@@ -74,33 +74,23 @@ def longsword():   # двуручный
     for y,w,h in ((26,2.7,1.5),(27.5,2.1,1.5),(29,1.4,1.4),(30.4,0.65,1.1)): e.append(sym(w,0.65,y,y+h,"steel"))
     return e
 def zangetsu():
-    # 3D Zangetsu cleaver. Front/back UVs map to the hand-painted texture,
-    # narrow side UVs give the blade real steel thickness.
-    # Java block-model UVs are expressed in a 0..16 space even when the PNG
-    # is 64x64. Convert source pixel rectangles to that normalized space.
-    def uv16(rect):
-        return [round(float(value) / 4.0, 4) for value in rect]
-    def uvbox(x0,y0,z0,x1,y1,z1,front,side,cap):
-        faces={
-            "north":{"uv":uv16(front),"texture":"#p"},
-            "south":{"uv":uv16(front),"texture":"#p"},
-            "east":{"uv":uv16(side),"texture":"#p"},
-            "west":{"uv":uv16(side),"texture":"#p"},
-            "up":{"uv":uv16(cap),"texture":"#p"},
-            "down":{"uv":uv16(cap),"texture":"#p"}
+    # Exact first user reference: the full silhouette and pixel shading live in
+    # a transparent 64x512 texture. The thin cuboid gives it real blade thickness.
+    # UVs cover the entire non-square atlas using Minecraft's normalized 0..16 range.
+    front = {"uv":[0,0,16,16],"texture":"#p"}
+    return [{
+        "from":[5.2,-13.5,7.3],
+        "to":[10.8,31.5,8.7],
+        "faces":{
+            "north":dict(front),
+            "south":dict(front),
+            # Keep the bright cutting edge on one side and the dark spine on the other.
+            "east":{"uv":[15,0,16,16],"texture":"#p"},
+            "west":{"uv":[0,0,1,16],"texture":"#p"},
+            "up":{"uv":[0,0,16,1],"texture":"#p"},
+            "down":{"uv":[0,15,16,16],"texture":"#p"}
         }
-        return {"from":[x0,y0,z0],"to":[x1,y1,z1],"faces":faces}
-    e=[
-        # Broad, almost rectangular black blade with an angled pixel-art tip.
-        uvbox(0.75,0.0,7.58,15.25,22.0,8.42,(17,0,46,44),(46,0,49,44),(17,43,46,47)),
-        # Dark collar at the heel.
-        uvbox(5.8,-1.95,6.95,10.2,-0.1,9.05,(18,43,46,47),(46,43,49,47),(18,43,46,47)),
-        # Long white cloth-wrapped grip, narrower than the blade.
-        uvbox(6.4,-10.8,7.18,9.6,-1.85,8.82,(29,46,35,64),(35,46,38,64),(29,44,35,46)),
-        # Black pommel.
-        uvbox(6.15,-12.0,7.0,9.85,-10.55,9.0,(26,60,38,64),(38,60,41,64),(26,60,38,64))
-    ]
-    return e
+    }]
 
 def rapier():
     e=[sym(1.8,1.8,-3.8,-2.2,"gold"), sym(1.1,1.1,-2.2,4,"red"), sym(7.5,0.8,4,4.8,"gold"),
@@ -127,7 +117,7 @@ def twinblades():  # один клинок пары; в игре рисуетс�
     return e
 SWORDS={"katana":katana,"shortsword":shortsword,"longsword":longsword,"zangetsu":zangetsu,"rapier":rapier,"twinblades":twinblades}
 EXTRA_MODELS={"katana_sheathed":katana_sheathed,"katana_scabbard":katana_scabbard}
-GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"zangetsu":-5.0,"rapier":1.0,"twinblades":-1.0}
+GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"zangetsu":-8.0,"rapier":1.0,"twinblades":-1.0}
 HAND_SCALE={"katana":0.85,"shortsword":0.85,"longsword":0.72,"zangetsu":0.72,"rapier":0.85,"twinblades":0.85}
 FIRST_SCALE={"katana":0.6,"shortsword":0.6,"longsword":0.5,"zangetsu":0.5,"rapier":0.6,"twinblades":0.6}
 
@@ -317,20 +307,18 @@ def _pal_clamp(value, low, high):
     return round(max(low, min(high, float(value))), 3)
 
 def _pal_weapon_follow(frames, animation_name):
-    """Animate the held weapon as its own prop, not just the player's hand.
-
-    PAL's vanilla arm bones and the held-item pivot are separate transforms. The
-    custom Bladecraft prop pivots below add the weapon's inertia/follow-through
-    directly at the item render point. Existing right_item/left_item wrist keys
-    are migrated into these pivots so there is exactly one item-space transform.
-    """
+    """Drive the held model itself through the swing, independently of the arm."""
     if not frames:
         return frames
     style_name = next((name for name in SWORDS if animation_name == name or animation_name.startswith(name + "_")), "")
     strength = {
-        "katana": 0.28, "shortsword": 0.24, "longsword": 0.31,
-        "zangetsu": 0.38, "rapier": 0.22, "twinblades": 0.30
-    }.get(style_name, 0.26)
+        "katana": 0.34, "shortsword": 0.30, "longsword": 0.37,
+        "zangetsu": 0.43, "rapier": 0.29, "twinblades": 0.35
+    }.get(style_name, 0.32)
+    reach = {
+        "katana": 7.5, "shortsword": 6.8, "longsword": 8.5,
+        "zangetsu": 10.0, "rapier": 13.0, "twinblades": 8.0
+    }.get(style_name, 7.5)
     is_rapier = style_name == "rapier"
     is_zangetsu = style_name == "zangetsu"
     is_twin = style_name == "twinblades"
@@ -347,32 +335,45 @@ def _pal_weapon_follow(frames, animation_name):
             arm_rotation = frame.get(side + "_arm", {}).get("rotation", base[side])
             delta = [float(arm_rotation[i]) - float(base[side][i]) for i in range(3)]
             wrist = frame.get(side + "_item", {}).get("rotation", [0.0, 0.0, 0.0])
-            movement = min(1.0, (abs(delta[0]) * 0.70 + abs(delta[1]) * 0.65 + abs(delta[2]) * 0.55) / 112.0)
 
+            # Normalize real arm travel into a full-strength weapon pivot.
+            movement = min(1.0, (
+                abs(delta[0]) * 0.78 +
+                abs(delta[1]) * 0.68 +
+                abs(delta[2]) * 0.65
+            ) / 78.0)
             rotation = [
-                _pal_clamp(delta[0] * strength * 0.55 + float(wrist[0]) * 0.65, -52, 52),
-                _pal_clamp(delta[1] * strength * 0.50 + float(wrist[1]) * 0.35, -42, 42),
-                _pal_clamp(delta[2] * strength * 0.72 + float(wrist[2]) * 0.45, -48, 48)
+                _pal_clamp(delta[0] * strength * 0.62 + float(wrist[0]) * 0.72, -58, 58),
+                _pal_clamp(delta[1] * strength * 0.58 + float(wrist[1]) * 0.42, -48, 48),
+                _pal_clamp(delta[2] * strength * 0.76 + float(wrist[2]) * 0.58, -54, 54)
             ]
-            pos_x = _pal_clamp(-delta[1] * 0.025, -2.5, 2.5)
-            pos_y = _pal_clamp(delta[0] * 0.012, -1.6, 1.6)
-            pos_z = -2.8 * movement
+            pos_x = _pal_clamp(-delta[1] * 0.038, -4.0, 4.0)
+            pos_y = _pal_clamp(delta[0] * 0.019, -3.2, 3.2)
+            forward = movement
             if is_rapier:
-                # A visibly extended point at the end of the hand's thrust.
-                thrust = min(1.0, (abs(delta[0]) * 0.75 + abs(delta[1]) * 0.35) / 52.0)
-                pos_z = -7.0 * thrust
-            elif is_zangetsu:
-                # The oversized blade lags behind the wrists and dips through impact.
-                pos_z = -4.2 * movement
-                pos_y += 2.0 * movement
+                # A clear, long point-first lunge rather than a wrist-only flick.
+                forward = min(1.0, (
+                    abs(delta[0]) * 0.92 +
+                    abs(delta[1]) * 0.46 +
+                    abs(delta[2]) * 0.30
+                ) / 68.0)
+            pos_z = -reach * forward
+            if is_zangetsu:
+                # The unusually heavy cleaver pushes farther and dips through contact.
+                pos_z = -10.0 * forward
+                pos_y += 2.2 * movement
             elif is_twin:
-                pos_z = -3.8 * movement
+                pos_z = -8.0 * forward
 
             frame["bladecraft_" + side + "_weapon"] = {
                 "rotation": rotation,
-                "position": [_pal_clamp(pos_x, -3, 3), _pal_clamp(pos_y, -2.5, 2.5), _pal_clamp(pos_z, -8, 0)]
+                "position": [
+                    _pal_clamp(pos_x, -4.0, 4.0),
+                    _pal_clamp(pos_y, -3.5, 3.5),
+                    _pal_clamp(pos_z, -13.0, 0.0)
+                ]
             }
-        # Do not let PAL's generic item pivots apply a second transform.
+        # The prop uses its own pivot; do not stack PAL's generic item wrist channel.
         frame.pop("right_item", None)
         frame.pop("left_item", None)
         result.append((time, frame))
@@ -431,7 +432,7 @@ def _pal_move_frames(move, step_sign=1):
         stride = (18.0 + 5.0 * drive) * support * (1 if step_sign >= 0 else -1)
         rear = -stride * 0.68
         frames.append((time / 20.0, {
-            "body": {"position": [0, -0.52 * support, 0.14 * step_sign * support]},
+            "body": {"position": [0, -0.68 * support, 0.62 * step_sign * support]},
             "torso": {"rotation": [0, body_yaw, 0]},
             "head": {"rotation": [0, -body_yaw * 0.16, 0]},
             "right_arm": {"rotation": r},
@@ -828,47 +829,16 @@ if __name__=="__main__":
     os.makedirs(os.path.join(ROOT,"assets/bladecraft/textures/item"),exist_ok=True)
     img.save(os.path.join(ROOT,"assets/bladecraft/textures/item/palette.png"))
 
-    # Hand-painted 64x64 Zangetsu texture: matte black cleaver blade,
-    # silver cutting edge and ivory criss-cross handle wrap. Transparent outside.
-    from PIL import ImageDraw
-    ztex=Image.new("RGBA",(64,64),(0,0,0,0))
-    zd=ImageDraw.Draw(ztex)
-    blade=[(19,1),(35,1),(44,7),(44,37),(40,44),(17,44),(17,36),(18,9)]
-    zd.polygon(blade, fill=(5,7,10,255), outline=(1,2,4,255))
-    zd.polygon([(20,3),(34,3),(41,9),(41,36),(38,42),(19,42),(19,35),(20,9)], fill=(15,18,23,255))
-    zd.polygon([(22,5),(31,5),(38,10),(38,34),(35,40),(21,40),(21,33),(22,10)], fill=(24,27,33,255))
-    zd.polygon([(23,8),(29,6),(35,11),(35,35),(32,39),(23,38)], fill=(18,21,27,255))
-    zd.polygon([(19,8),(21,5),(22,39),(19,41),(18,35)], fill=(8,11,16,255))
-    zd.line([(21,7),(21,36),(19,40)], fill=(42,47,55,255), width=1)
-    # A bright, narrow sharpened edge along one side.
-    zd.polygon([(35,2),(44,7),(44,37),(40,44),(37,42),(40,35),(40,10)], fill=(82,89,99,255))
-    zd.polygon([(38,4),(44,8),(44,36),(40,42),(39,34),(41,11)], fill=(154,162,171,255))
-    zd.line([(39,5),(45,9),(45,36),(41,43)], fill=(222,226,229,255), width=1)
-    zd.line([(41,7),(46,10),(46,35),(42,41)], fill=(246,247,245,255), width=1)
-    zd.line([(34,1),(39,3),(43,7),(46,10)], fill=(224,228,231,255), width=1)
-    zd.line([(32,2),(38,4),(42,8)], fill=(91,100,111,255), width=1)
-    for xy,color in [
-        ((24,12),(37,41,49,255)),((27,16),(31,35,43,255)),((24,22),(32,37,45,255)),
-        ((30,25),(42,47,55,255)),((26,31),(35,40,48,255)),((22,35),(26,30,37,255)),
-        ((33,14),(31,35,42,255)),((34,30),(38,43,51,255)),((36,20),(63,69,78,255)),
-        ((37,37),(103,111,121,255)),((39,29),(187,193,199,255))
-    ]:
-        ztex.putpixel(xy,color)
-    # Guard/collar, white cloth wrap and dark pommel.
-    zd.rectangle((16,43,46,46), fill=(7,9,13,255), outline=(44,49,57,255))
-    zd.rectangle((19,44,43,45), fill=(25,29,36,255))
-    zd.line((17,43,45,43), fill=(83,91,101,255), width=1)
-    zd.rectangle((28,46,36,61), fill=(13,15,19,255))
-    zd.rectangle((29,47,35,60), fill=(193,193,184,255))
-    zd.rectangle((30,47,34,60), fill=(224,222,210,255))
-    for y in range(48,61,3):
-        zd.line([(29,y),(35,min(62,y+3))], fill=(54,57,61,255), width=1)
-        zd.line([(30,y),(35,min(62,y+2))], fill=(116,119,118,255), width=1)
-        zd.line([(29,max(47,y+1)),(34,min(62,y+4))], fill=(235,232,218,255), width=1)
-    zd.rectangle((26,60,38,63), fill=(4,6,9,255), outline=(50,55,62,255))
-    zd.rectangle((28,61,36,62), fill=(22,26,32,255))
-    zd.line((28,60,36,60), fill=(111,118,124,255), width=1)
-    ztex.save(os.path.join(ROOT,"assets/bladecraft/textures/item/zangetsu.png"))
+    # Use the first reference image supplied by the user, not a re-drawn approximation.
+    # The source PNG is already tightly cropped and pixel-art quantized at 64x512.
+    from PIL import Image
+    reference_path = os.path.join(os.path.dirname(__file__), "assets", "zangetsu_reference_texture_128.png")
+    with Image.open(reference_path) as reference:
+        ztex = reference.convert("RGBA")
+    if ztex.size != (64, 512):
+        raise ValueError(f"Zangetsu reference texture must be 64x512, got {ztex.size}")
+    ztex.save(os.path.join(ROOT, "assets/bladecraft/textures/item/zangetsu.png"))
+
 
     for n,fn in SWORDS.items():
         els=fn()
