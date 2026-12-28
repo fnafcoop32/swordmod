@@ -250,11 +250,11 @@ def build_moves():
     # ---- парные клинки ----
     # Нейтральная стойка держит клинки разнесёнными по сторонам корпуса.
     # Скрещивание остаётся только в отдельной защитной/парирующей позе.
-    TG=([-18,-34,-14],[-18,34,14],0,0,0)
+    TG=([-24,-58,-26],[-24,58,26],0,0,0)
     LGd=[-10,30,12]
     m1=move(7,3,5,0.5,2.8,120,0.2,0.2,slash(-30,100,-100,0.7,2.2), tp(7,3,TG,([-115,35,25],LGd,25),([-65,-60,0],LGd,-25),15,-40), fp(7,3,[0.25,0.15,0,-10,20,-55],[-0.75,-0.1,-0.15,-35,-25,75]), side=0.3)
     m3=move(7,3,5,0.55,2.8,120,0.2,0.2,slash(10,-110,100,0.7,2.2), tp(7,3,TG,([-85,-70,0],LGd,-30),([-95,50,20],LGd,30),-10,25), fp(7,3,[-0.6,-0.05,0,-25,-15,70],[0.35,0.2,-0.15,-20,20,-65]), side=0.3)
-    m5=move(12,6,9,0.9,3.2,140,0.5,0.6,slash(-40,110,-60,0.8,2.6), tp(12,6,TG,([-118,-28,-14],[-118,28,14],8),([-48,-48,-12],[-48,48,12],-4),-12,-12,-12,-12), fp(12,6,[-0.2,0.3,0.1,20,0,-30],[-0.5,-0.2,-0.3,-70,10,40]), side=0.2, dual=True)
+    m5=move(12,6,9,0.9,3.2,140,0.5,0.6,slash(-40,110,-60,0.8,2.6), tp(12,6,TG,([-128,-58,-28],[-128,58,28],8),([-42,-62,-22],[-42,62,22],-4),-12,-12,-12,-12), fp(12,6,[-0.2,0.3,0.1,20,0,-30],[-0.5,-0.2,-0.3,-70,10,40]), side=0.2, dual=True)
     twin_h=move(20,9,18,1.6,3.0,360,0.3,1.0,slash(0,200,-200,0.8,3.0), tp(20,9,TG,([-82,-24,-12],[-82,24,12],-28),([-78,-62,-18],[-78,62,18],28),-10,-10,-10,-10), fp(20,9,[0.3,0,0.1,-20,30,-60],[-0.5,0,-0.3,-30,-40,60]),True,dual=True)
     TP=([-95,-35,10],[-95,35,-10],0)
     twin_s=style([60,235,200],TG,[m1,mirror_move(m1),m3,mirror_move(m3),m5],twin_h,
@@ -295,14 +295,22 @@ def _grip_variant(base, name, two_handed):
                 round(main[1] * 0.34 + 22, 2),
                 round(-main[2] * 0.76 + 4, 2)]
 
-    def pose_variant(p):
+    def pose_variant(p, moving=False):
         p["r"] = list(p["r"])
         if two_handed:
             p["l"] = support(p["r"])
             p["w2"] = round(float(p.get("w", 0)) * 0.52 + 4, 2)
             p["body"] = round(float(p["body"]) * (0.95 if name == "rapier" else 1.08), 2)
         else:
-            p["l"] = list(free_hand)
+            if moving:
+                # The free arm counterbalances the sword arm through the whole
+                # swing instead of staying frozen at the idle pose.
+                main = p["r"]
+                p["l"] = [round(main[0] * 0.42 - 12, 2),
+                          round(-main[1] * 0.30 + 8, 2),
+                          round(-main[2] * 0.52 + 7, 2)]
+            else:
+                p["l"] = list(free_hand)
             p["w2"] = 0
             if name in ("longsword", "zangetsu"):
                 p["r"] = [round(v * 1.08, 2) for v in p["r"]]
@@ -342,7 +350,7 @@ def _grip_variant(base, name, two_handed):
         move_data["damage"] = round(move_data["damage"] * damage, 3)
         for p in move_data["third"]:
             p["t"] = round(p["t"] * tempo, 3)
-            pose_variant(p)
+            pose_variant(p, moving=True)
         for frame in move_data["first"]:
             frame["t"] = round(frame["t"] * tempo, 3)
             v = frame["v"]

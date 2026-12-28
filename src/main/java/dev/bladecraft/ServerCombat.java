@@ -28,6 +28,7 @@ import org.joml.Vector3f;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -368,14 +369,14 @@ public final class ServerCombat {
         int now = now(player);
         UUID id = player.getUUID();
         if (now < PARRY_READY.getOrDefault(id, 0) || now < READY_AT.getOrDefault(id, 0)) return;
+        Styles.Move move = item.style().grip(false).move(-2);
+        if (move == null) return;
         Stamina.State stamina = STAMINA.computeIfAbsent(id, k -> new Stamina.State());
         if (!stamina.spend(player.level().getGameTime(), Stamina.PARRY_COST)) {
             PacketDistributor.sendToPlayer(player, new Network.StaminaSync(stamina.base, stamina.regenAt));
             return;
         }
         PacketDistributor.sendToPlayer(player, new Network.StaminaSync(stamina.base, stamina.regenAt));
-        Styles.Move move = item.style().grip(false).move(-2);
-        if (move == null) return;
         PARRY_READY.put(id, now + move.duration());
         PARRY_UNTIL.put(id, now + PARRY_WINDOW);
         READY_AT.put(id, now + 4);
@@ -385,7 +386,16 @@ public final class ServerCombat {
     }
 
     static void dodge(ServerPlayer player, float dx, float dz) {
-        if (!(player.getMainHandItem().getItem() instanceof StyleSwordItem) || player.isSpectator()) return;
+        if (!(player.getMainHandItem().getItem() instanceof StyleSwordItem)
+                || player.isSpectator() || !player.isAlive() || player.isPassenger()
+                || !player.onGround() || player.isInWater() || player.isFallFlying()) return;
+        if (!Float.isFinite(dx) || !Float.isFinite(dz)) return;
+        double lengthSqr = (double) dx * dx + (double) dz * dz;
+        if (lengthSqr < 0.25 || lengthSqr > 1.21) return;
+        double invLength = 1.0 / Math.sqrt(lengthSqr);
+        dx = (float) (dx * invLength);
+        dz = (float) (dz * invLength);
+
         int now = now(player);
         UUID id = player.getUUID();
         if (now < DODGE_READY.getOrDefault(id, 0)) return;
@@ -394,10 +404,21 @@ public final class ServerCombat {
         boolean ok = st.spend(time, Stamina.DODGE_COST);
         PacketDistributor.sendToPlayer(player, new Network.StaminaSync(st.base, st.regenAt));
         if (!ok) return;
+
+        // Movement and i-frames are both authoritative on the server. Client-side
+        // prediction is only for responsiveness; it is not the actual dodge.
+        Vec3 velocity = player.getDeltaMovement();
+        player.setDeltaMovement(dx * 1.05, Math.max(velocity.y, 0.12), dz * 1.05);
+        player.hasImpulse = true;
+        player.hurtMarked = true;
         DODGE_UNTIL.put(id, now + DODGE_IFRAMES);
         DODGE_READY.put(id, now + DODGE_COOLDOWN);
-        PacketDistributor.sendToPlayersTrackingEntity(player, new Network.DodgeFx(player.getId(), dx, dz));
-        player.level().playSound(null, player.getX(), player.getY(), player.getZ(), ModSounds.get("dodge"), SoundSource.PLAYERS, 0.8f, 0.95f + player.getRandom().nextFloat() * 0.1f);
+        Network.DodgeFx fx = new Network.DodgeFx(player.getId(), dx, dz);
+        PacketDistributor.sendToPlayersTrackingEntity(player, fx);
+        PacketDistributor.sendToPlayer(player, fx);
+        player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
+                ModSounds.get("dodge"), SoundSource.PLAYERS, 0.8f,
+                0.95f + player.getRandom().nextFloat() * 0.1f);
     }
 
     @SubscribeEvent
@@ -415,8 +436,11 @@ public final class ServerCombat {
         Entity direct = source.getDirectEntity();
         if (!(direct instanceof LivingEntity) && !(direct instanceof Projectile)) return;
         Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
-        Vec3 to = direct.position().subtract(player.position()).multiply(1, 0, 1).normalize();
-        if (to.dot(look) < 0.2) return; // парируем только то, что летит спереди
+        Vec3 incoming = direct instanceof Projectile projectile
+                ? projectile.getDeltaMovement().scale(-1)
+                : direct.position().subtract(player.position());
+        Vec3 to = incoming.multiply(1, 0, 1).normalize();
+        if (to.lengthSqr() < 1.0e-4 || to.dot(look) < 0.2) return; // парируем только то, что летит спереди
 
         event.setCanceled(true);
         PARRY_UNTIL.put(id, 0);
@@ -434,6 +458,24 @@ public final class ServerCombat {
         }
         player.getMainHandItem().hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
         PacketDistributor.sendToPlayer(player, new Network.Hit(2));
+    }
+
+    @SubscribeEvent
+    public static void loggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        UUID id = player.getUUID();
+        PENDING.removeIf(p -> p.player() == player);
+        TECHNIQUES.removeIf(p -> p.player() == player);
+        DASHES.remove(id);
+        SLAMS.remove(id);
+        ABILITY_READY.remove(id);
+        READY_AT.remove(id);
+        PARRY_READY.remove(id);
+        PARRY_UNTIL.remove(id);
+        DODGE_UNTIL.remove(id);
+        DODGE_READY.remove(id);
+        RIPOSTE_UNTIL.remove(id);
+        STAMINA.remove(id);
     }
 
     @SubscribeEvent
