@@ -9,17 +9,14 @@ import net.minecraft.util.Mth;
 
 /** Индикатор выносливости в виде компактных молний. */
 public final class StaminaHud implements LayeredDraw.Layer {
-    private long lastNotFull;
-
     @Override
     public void render(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || mc.options.hideGui) return;
         float value = ClientCombat.STAMINA.value(mc.level.getGameTime());
-        long now = System.currentTimeMillis();
-        if (value < Stamina.MAX) lastNotFull = now;
-        float alpha = Mth.clamp(1f - (now - lastNotFull - 700) / 600f, 0f, 1f);
-        if (alpha <= 0.01f) return;
+        // Индикатор виден постоянно: при полном запасе молнии приглушены,
+        // но не исчезают после короткого таймера.
+        float alpha = 0.92f;
 
         int full = Mth.ceil(value / 10f);
         int x = g.guiWidth() - 102;
