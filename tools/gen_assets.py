@@ -297,7 +297,7 @@ if __name__=="__main__":
         d={f"item.bladecraft.{n}":L[n] for n in SWORDS}
         d["item.bladecraft.steel"] = L["steel"]
         d.update({"item.bladecraft.ground_slam_rune":L["ground_slam"],"item.bladecraft.dash_strike_rune":L["dash_strike"],
-          **{f"item.bladecraft.{n}_rune":L[f"{n}_rune"] for n in SWORDS}, "block.bladecraft.runic_forge":L["forge"],
+          **{f"item.bladecraft.{n}_rune":L[f"{n}_rune"] for n in ("katana","shortsword","longsword","rapier","twinblades")}, "block.bladecraft.runic_forge":L["forge"],
           "itemGroup.bladecraft":L["tab"],"bladecraft.forge.weapon":L["forge_weapon"],"bladecraft.forge.rune":L["forge_rune"],"bladecraft.forge.result":L["forge_result"],"bladecraft.forge.ready":L["forge_ready"],"bladecraft.forge.mismatch":L["forge_mismatch"],"bladecraft.forge.waiting":L["forge_waiting"],"bladecraft.forge.instructions":L["forge_instructions"],"key.bladecraft.heavy":L["heavy"],"key.bladecraft.dodge":L["dodge"],"key.bladecraft.ability":L["ability"],"key.bladecraft.ability_second":L["ability_second"],"key.categories.bladecraft":L["cat"],
           "subtitles.bladecraft.swing":L["swing"],"subtitles.bladecraft.hit":L["hit"],"subtitles.bladecraft.parry":L["parry"],
           "subtitles.bladecraft.dodge":L["dodgeS"],"subtitles.bladecraft.draw":L["draw"],"subtitles.bladecraft.sheathe":L["sheathe"]})
