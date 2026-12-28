@@ -54,7 +54,7 @@ public final class FirstPerson {
                 support.translate(supportSide * 0.20f, -0.13f, -0.20f);
                 support.mulPose(Axis.XP.rotationDegrees(-22f));
                 support.mulPose(Axis.YP.rotationDegrees(supportSide * 18f));
-            } else if (item.styleId().equals("katana")) {
+            } else if (item.styleId().equals("katana") && player.getOffhandItem().isEmpty()) {
                 // В одноручной стойке катаны левая рука придерживает сая у бедра.
                 support.translate(supportSide * 0.17f, -0.10f, 0.12f);
                 support.mulPose(Axis.XP.rotationDegrees(-24f));
