@@ -70,15 +70,20 @@ public final class ServerCombat {
 
     private static int now(ServerPlayer p) { return p.server.getTickCount(); }
 
+    private static void syncStamina(ServerPlayer player) {
+        Stamina.State state = STAMINA.computeIfAbsent(player.getUUID(), k -> new Stamina.State());
+        PacketDistributor.sendToPlayer(player, new Network.StaminaSync(state.base, state.regenAt));
+    }
+
     static void attack(ServerPlayer player, int index) {
         ItemStack stack = player.getMainHandItem();
         if (!(stack.getItem() instanceof StyleSwordItem item) || player.isSpectator()) return;
         boolean twoHanded = item.isTwoHanded(stack);
         Styles.GripSet grip = item.style().grip(twoHanded);
-        if (index < -1 || index >= grip.combo().size()) return;
+        if (index < -1 || index >= grip.combo().size()) { syncStamina(player); return; }
         int now = now(player);
         UUID id = player.getUUID();
-        if (now < READY_AT.getOrDefault(id, 0)) return;
+        if (now < READY_AT.getOrDefault(id, 0)) { syncStamina(player); return; }
         Stamina.State stamina = STAMINA.computeIfAbsent(id, k -> new Stamina.State());
         if (!stamina.spend(player.level().getGameTime(), Stamina.attackCost(item, twoHanded, index == -1))) {
             PacketDistributor.sendToPlayer(player, new Network.StaminaSync(stamina.base, stamina.regenAt));
@@ -368,7 +373,10 @@ public final class ServerCombat {
         if (!(stack.getItem() instanceof StyleSwordItem item) || item.isTwoHanded(stack) || player.isSpectator()) return;
         int now = now(player);
         UUID id = player.getUUID();
-        if (now < PARRY_READY.getOrDefault(id, 0) || now < READY_AT.getOrDefault(id, 0)) return;
+        if (now < PARRY_READY.getOrDefault(id, 0) || now < READY_AT.getOrDefault(id, 0)) {
+            syncStamina(player);
+            return;
+        }
         Styles.Move move = item.style().grip(false).move(-2);
         if (move == null) return;
         Stamina.State stamina = STAMINA.computeIfAbsent(id, k -> new Stamina.State());
@@ -388,17 +396,20 @@ public final class ServerCombat {
     static void dodge(ServerPlayer player, float dx, float dz) {
         if (!(player.getMainHandItem().getItem() instanceof StyleSwordItem)
                 || player.isSpectator() || !player.isAlive() || player.isPassenger()
-                || !player.onGround() || player.isInWater() || player.isFallFlying()) return;
-        if (!Float.isFinite(dx) || !Float.isFinite(dz)) return;
+                || !player.onGround() || player.isInWater() || player.isFallFlying()) {
+            syncStamina(player);
+            return;
+        }
+        if (!Float.isFinite(dx) || !Float.isFinite(dz)) { syncStamina(player); return; }
         double lengthSqr = (double) dx * dx + (double) dz * dz;
-        if (lengthSqr < 0.25 || lengthSqr > 1.21) return;
+        if (lengthSqr < 0.25 || lengthSqr > 1.21) { syncStamina(player); return; }
         double invLength = 1.0 / Math.sqrt(lengthSqr);
         dx = (float) (dx * invLength);
         dz = (float) (dz * invLength);
 
         int now = now(player);
         UUID id = player.getUUID();
-        if (now < DODGE_READY.getOrDefault(id, 0)) return;
+        if (now < DODGE_READY.getOrDefault(id, 0)) { syncStamina(player); return; }
         long time = player.level().getGameTime();
         var st = STAMINA.computeIfAbsent(id, k -> new Stamina.State());
         boolean ok = st.spend(time, Stamina.DODGE_COST);
