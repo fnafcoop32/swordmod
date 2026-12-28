@@ -63,10 +63,14 @@ public abstract class ItemInHandLayerMixin {
             pose.translate(player.getMainArm() == HumanoidArm.RIGHT ? -0.10f : 0.10f, 0, 0);
         }
         if (AbilityAnimations.isPlaying(player)) {
-            // Keep the katana's blade-facing correction, then apply the independent animated weapon pivot.
+            // PAL animates the arm, but its item renderer still needs the same
+            // hand-local anchor correction as the normal guard pose. Without it
+            // long blades visibly float in front of the fist during a swing.
             if (item.styleId().equals("katana") && arm == player.getMainArm())
                 pose.mulPose(Axis.YP.rotationDegrees(180));
+            pose.translate(0, -0.125f, 0.03125f);
             AbilityAnimations.applyWeaponMotion(player, arm, pose);
+            pose.translate(0, 0.125f, -0.03125f);
             return;
         }
         Styles.Pose p = ClientCombat.pose(player, item);
