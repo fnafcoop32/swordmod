@@ -74,19 +74,24 @@ def longsword():   # двуручный
     for y,w,h in ((26,2.7,1.5),(27.5,2.1,1.5),(29,1.4,1.4),(30.4,0.65,1.1)): e.append(sym(w,0.65,y,y+h,"steel"))
     return e
 def zangetsu():
-    # Exact first user reference on both broad faces. Each of the six faces
-    # gets its own correctly proportioned texture region instead of stretching
-    # a 64x512 sword atlas over the narrow 1.4px edge faces.
+    # The grip is deliberately longer and sits lower than the blade guard.
+    # This keeps both first- and third-person fists wrapped around the hilt,
+    # rather than making the palm overlap the broad blade.
     front = {"uv":[0,0,16,16],"texture":"#p"}
     back = {"uv":[0,0,16,16],"rotation":180,"texture":"#p"}
     edge = {"uv":[0,0,16,16]}
     cap = {"uv":[0,0,16,16]}
-    return [
-    sym(1.7,1.5,-13.5,-3.0,"wrap"),
-    sym(2.1,1.8,-14.5,-13.2,"gold"),
-    sym(7.0,1.1,-3.8,-2.8,"iron"),
-    {
-        "from":[5.2,-3.0,7.3],
+    e = [
+        sym(2.0,1.7,-18.0,-16.8,"gold"),
+        sym(2.5,1.9,-16.8,-4.8,"wrap"),
+        sym(2.0,1.8,-16.0,-15.4,"iron"),
+        sym(2.0,1.8,-13.2,-12.6,"iron"),
+        sym(2.0,1.8,-10.0,-9.4,"iron"),
+        sym(2.0,1.8,-6.8,-6.2,"iron"),
+        sym(8.0,1.2,-5.0,-3.7,"iron")
+    ]
+    e.append({
+        "from":[5.2,-3.7,7.3],
         "to":[10.8,31.5,8.7],
         "faces":{
             "north":dict(front),
@@ -96,7 +101,8 @@ def zangetsu():
             "up":dict(cap, texture="#cap_top"),
             "down":dict(cap, texture="#cap_bottom")
         }
-    }]
+    })
+    return e
 
 def rapier():
     e=[sym(1.8,1.8,-3.8,-2.2,"gold"), sym(1.1,1.1,-2.2,4,"red"), sym(7.5,0.8,4,4.8,"gold"),
@@ -123,7 +129,7 @@ def twinblades():  # один клинок пары; в игре рисуетс�
     return e
 SWORDS={"katana":katana,"shortsword":shortsword,"longsword":longsword,"zangetsu":zangetsu,"rapier":rapier,"twinblades":twinblades}
 EXTRA_MODELS={"katana_sheathed":katana_sheathed,"katana_scabbard":katana_scabbard}
-GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"zangetsu":-7.0,"rapier":1.0,"twinblades":-1.0}
+GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"zangetsu":-10.5,"rapier":1.0,"twinblades":-1.0}
 HAND_SCALE={"katana":0.85,"shortsword":0.85,"longsword":0.72,"zangetsu":0.72,"rapier":0.85,"twinblades":0.85}
 FIRST_SCALE={"katana":0.6,"shortsword":0.6,"longsword":0.5,"zangetsu":0.5,"rapier":0.6,"twinblades":0.6}
 
@@ -236,12 +242,14 @@ def build_moves():
       carry_hand())
 
     # ---- парные клинки ----
-    TG=([-20,-62,-22],[-20,62,22],0,0,0)
-    LGd=[-34,42,12]
+    # Нейтральная стойка держит клинки разнесёнными по сторонам корпуса.
+    # Скрещивание остаётся только в отдельной защитной/парирующей позе.
+    TG=([-18,-34,-14],[-18,34,14],0,0,0)
+    LGd=[-10,30,12]
     m1=move(7,3,5,0.5,2.8,120,0.2,0.2,slash(-30,100,-100,0.7,2.2), tp(7,3,TG,([-115,35,25],LGd,25),([-65,-60,0],LGd,-25),15,-40), fp(7,3,[0.25,0.15,0,-10,20,-55],[-0.75,-0.1,-0.15,-35,-25,75]), side=0.3)
     m3=move(7,3,5,0.55,2.8,120,0.2,0.2,slash(10,-110,100,0.7,2.2), tp(7,3,TG,([-85,-70,0],LGd,-30),([-95,50,20],LGd,30),-10,25), fp(7,3,[-0.6,-0.05,0,-25,-15,70],[0.35,0.2,-0.15,-20,20,-65]), side=0.3)
-    m5=move(12,6,9,0.9,3.2,140,0.5,0.6,slash(-40,110,-60,0.8,2.6), tp(12,6,TG,([-130,45,30],[-130,-45,-30],0),([-55,-55,0],[-55,55,0],0),-20,-20,-20,-20), fp(12,6,[-0.2,0.3,0.1,20,0,-30],[-0.5,-0.2,-0.3,-70,10,40]), side=0.2, dual=True)
-    twin_h=move(20,9,18,1.6,3.0,360,0.3,1.0,slash(0,200,-200,0.8,3.0), tp(20,9,TG,([-85,-30,0],[-85,30,0],-120),([-90,-85,0],[-90,85,0],120),-10,-10,-10,-10), fp(20,9,[0.3,0,0.1,-20,30,-60],[-0.5,0,-0.3,-30,-40,60]),True,dual=True)
+    m5=move(12,6,9,0.9,3.2,140,0.5,0.6,slash(-40,110,-60,0.8,2.6), tp(12,6,TG,([-118,-28,-14],[-118,28,14],8),([-48,-48,-12],[-48,48,12],-4),-12,-12,-12,-12), fp(12,6,[-0.2,0.3,0.1,20,0,-30],[-0.5,-0.2,-0.3,-70,10,40]), side=0.2, dual=True)
+    twin_h=move(20,9,18,1.6,3.0,360,0.3,1.0,slash(0,200,-200,0.8,3.0), tp(20,9,TG,([-82,-24,-12],[-82,24,12],-28),([-78,-62,-18],[-78,62,18],28),-10,-10,-10,-10), fp(20,9,[0.3,0,0.1,-20,30,-60],[-0.5,0,-0.3,-30,-40,60]),True,dual=True)
     TP=([-95,-35,10],[-95,35,-10],0)
     twin_s=style([60,235,200],TG,[m1,mirror_move(m1),m3,mirror_move(m3),m5],twin_h,
       parry_move(13,TG,TP,0,[-0.25,0.3,-0.2,-30,25,25]), carry_hand())
@@ -269,8 +277,10 @@ def _grip_variant(base, name, two_handed):
         "rapier": (1.00, 1.08)
     }[name][1 if two_handed else 0]
     free_hand = {
-        "katana": [-18, -18, -24], "shortsword": [0, -4, -8],
-        "longsword": [0, -5, -8], "zangetsu": [0, -5, -8],
+        # Катана: левая кисть лежит на сая у левого бедра.
+        # Одноручные короткий и тяжёлый клинки: свободная рука спокойно опущена.
+        "katana": [-24, -18, -32], "shortsword": [0, 0, 0],
+        "longsword": [0, 0, 0], "zangetsu": [0, 0, 0],
         "rapier": [24, 4, -38]
     }[name]
 
