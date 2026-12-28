@@ -87,8 +87,7 @@ public final class RunicForgeBlock extends BaseEntityBlock {
         return switch (sword.styleId()) {
             case "katana" -> rune.is(Bladecraft.KATANA_RUNE.get()) ? StyleSwordItem.KATANA_IAI_CUT : null;
             case "shortsword" -> rune.is(Bladecraft.SHORTSWORD_RUNE.get()) ? StyleSwordItem.SHORTSWORD_COUNTERSTEP : null;
-            case "longsword" -> rune.is(Bladecraft.LONGSWORD_RUNE.get()) ? StyleSwordItem.LONGSWORD_RISING_CUT : null;
-            case "zangetsu" -> rune.is(Bladecraft.ZANGETSU_RUNE.get()) ? StyleSwordItem.ZANGETSU_WEIGHTED_CUT : null;
+            case "longsword", "zangetsu" -> rune.is(Bladecraft.LONGSWORD_RUNE.get()) ? StyleSwordItem.LONGSWORD_RISING_CUT : null;
             case "rapier" -> rune.is(Bladecraft.RAPIER_RUNE.get()) ? StyleSwordItem.RAPIER_PRECISE_LUNGE : null;
             case "twinblades" -> rune.is(Bladecraft.TWINBLADES_RUNE.get()) ? StyleSwordItem.TWINBLADES_CROSS_CUT : null;
             default -> null;
@@ -100,8 +99,7 @@ public final class RunicForgeBlock extends BaseEntityBlock {
                 || stack.is(Bladecraft.SHORTSWORD_RUNE.get())
                 || stack.is(Bladecraft.LONGSWORD_RUNE.get())
                 || stack.is(Bladecraft.RAPIER_RUNE.get())
-                || stack.is(Bladecraft.TWINBLADES_RUNE.get())
-                || stack.is(Bladecraft.ZANGETSU_RUNE.get());
+                || stack.is(Bladecraft.TWINBLADES_RUNE.get());
     }
 
     public static boolean isMatchingPair(ItemStack weapon, ItemStack rune) {
