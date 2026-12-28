@@ -107,7 +107,9 @@ public final class ClientCombat {
 
     /** Меч «обнажён»: идёт удар, парирование, блок или недавно был бой. */
     public static float drawProgress(Player player) {
-        return Mth.clamp(1f - DRAWN.getOrDefault(player.getUUID(), 0) / (float) DRAW_TIME, 0f, 1f);
+        // PAL owns the actual draw/sheathe motion; keep the first-person item at its final grip
+        // whenever it is considered drawn, rather than replaying the old multi-second hand lerp.
+        return 1f;
     }
 
     public static boolean isDrawn(Player player) {
@@ -239,7 +241,7 @@ public final class ClientCombat {
                 continue;
             }
 
-            boolean active = SWINGS.containsKey(id) || (item.isTwoHanded() && p.isUsingItem());
+            boolean active = SWINGS.containsKey(id) || DODGES.containsKey(id) || (item.isTwoHanded() && p.isUsingItem());
             Integer sheatheTicks = SHEATHING.get(id);
             if (sheatheTicks != null) {
                 if (active) {
