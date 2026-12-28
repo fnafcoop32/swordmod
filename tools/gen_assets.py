@@ -88,12 +88,12 @@ def zangetsu():
         return element
 
     e = [
-        palette_sym(2.0,1.7,-18.0,-16.8,"gold"),
-        palette_sym(2.5,1.9,-16.8,-4.8,"wrap"),
-        palette_sym(2.0,1.8,-16.0,-15.4,"iron"),
-        palette_sym(2.0,1.8,-13.2,-12.6,"iron"),
-        palette_sym(2.0,1.8,-10.0,-9.4,"iron"),
-        palette_sym(2.0,1.8,-6.8,-6.2,"iron"),
+        palette_sym(2.0,1.7,-15.8,-14.8,"gold"),
+        palette_sym(2.5,1.9,-14.8,-4.8,"wrap"),
+        palette_sym(2.0,1.8,-14.0,-13.4,"iron"),
+        palette_sym(2.0,1.8,-11.5,-10.9,"iron"),
+        palette_sym(2.0,1.8,-9.0,-8.4,"iron"),
+        palette_sym(2.0,1.8,-6.5,-5.9,"iron"),
         palette_sym(8.0,1.2,-5.0,-3.7,"iron")
     ]
     e.append({
@@ -135,7 +135,7 @@ def twinblades():  # один клинок пары; в игре рисуетс�
     return e
 SWORDS={"katana":katana,"shortsword":shortsword,"longsword":longsword,"zangetsu":zangetsu,"rapier":rapier,"twinblades":twinblades}
 EXTRA_MODELS={"katana_sheathed":katana_sheathed,"katana_scabbard":katana_scabbard}
-GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"zangetsu":-10.5,"rapier":1.0,"twinblades":-1.0}
+GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"zangetsu":-9.5,"rapier":1.0,"twinblades":-1.0}
 HAND_SCALE={"katana":0.85,"shortsword":0.85,"longsword":0.72,"zangetsu":0.72,"rapier":0.85,"twinblades":0.85}
 FIRST_SCALE={"katana":0.6,"shortsword":0.6,"longsword":0.5,"zangetsu":0.5,"rapier":0.6,"twinblades":0.6}
 
