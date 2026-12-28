@@ -20,6 +20,7 @@ public final class Stamina {
         public long regenAt = 0;
         public float value(long now) { return Math.min(MAX, base + Math.max(0, now - regenAt) * REGEN); }
         public boolean spend(long now, float cost) {
+            if (cost <= 0f) return true;
             float v = value(now);
             if (v < cost) return false;
             base = v - cost;
