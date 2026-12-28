@@ -59,17 +59,19 @@ public final class FirstPerson {
                 support.mulPose(Axis.YP.rotationDegrees(supportSide * 18f));
             } else if (item.styleId().equals("katana") && player.getOffhandItem().isEmpty()) {
                 // В одноручной стойке катаны левая рука придерживает сая у бедра.
-                support.translate(supportSide * 0.10f, -0.20f, 0.18f);
-                support.mulPose(Axis.XP.rotationDegrees(-18f));
-                support.mulPose(Axis.YP.rotationDegrees(supportSide * 26f));
-                support.mulPose(Axis.ZP.rotationDegrees(supportSide * 8f));
+                // Левая кисть возвращается к рукояти сая у бедра, а не зависает
+                // перед камерой. Смещение подобрано отдельно от стойки клинка.
+                support.translate(supportSide * 0.16f, -0.27f, -0.02f);
+                support.mulPose(Axis.XP.rotationDegrees(-24f));
+                support.mulPose(Axis.YP.rotationDegrees(supportSide * 18f));
+                support.mulPose(Axis.ZP.rotationDegrees(supportSide * 12f));
             } else if (player.getOffhandItem().isEmpty()) {
-                // Свободная рука одноручного клинка опущена рядом с корпусом,
-                // а не вытянута вперёд стандартной позой пустой руки.
-                support.translate(supportSide * 0.06f, -0.25f, 0.20f);
-                support.mulPose(Axis.XP.rotationDegrees(-12f));
-                support.mulPose(Axis.YP.rotationDegrees(supportSide * 8f));
-                support.mulPose(Axis.ZP.rotationDegrees(supportSide * 7f));
+                // У свободной руки одноручного оружия естественное нижнее положение
+                // у корпуса; положительное Z раньше выталкивало кисть вперёд.
+                support.translate(supportSide * 0.02f, -0.34f, -0.06f);
+                support.mulPose(Axis.XP.rotationDegrees(-4f));
+                support.mulPose(Axis.YP.rotationDegrees(supportSide * 3f));
+                support.mulPose(Axis.ZP.rotationDegrees(supportSide * 3f));
             }
             return;
         }
@@ -93,6 +95,9 @@ public final class FirstPerson {
             // второй клинок пары: ванилла не рисует пустую вторую руку, поэтому рисуем сами, как ванильный предмет
             pose.pushPose();
             apply(pose, -side, offV);
+            // Разводим парный клинок наружу, чтобы его траектория не пересекала
+            // основное оружие в обычных атаках.
+            pose.translate(-side * 0.12f, 0, 0);
             pose.translate(-side * 0.56f, -0.52f, -0.72f);
             boolean left = side > 0;
             mc.getEntityRenderDispatcher().getItemInHandRenderer().renderItem(player, player.getMainHandItem(),
