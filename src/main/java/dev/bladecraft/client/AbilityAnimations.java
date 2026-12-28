@@ -110,6 +110,21 @@ public final class AbilityAnimations {
         return trigger(player, style + "_sheathe");
     }
 
+    /** Converted Zangetsu Bankai pose from the supplied Bedrock animation. */
+    public static boolean playZangetsuBankai(Player player) {
+        return trigger(player, "zangetsu_bankai");
+    }
+
+    /** Alternate Tensa Zangetsu draw clip, available to the matching form/item. */
+    public static boolean playTensaDraw(Player player) {
+        return trigger(player, "tensa_draw");
+    }
+
+    /** Converted Getsuga swing clip for the Tensa Zangetsu form. */
+    public static boolean playTensaGetsuga(Player player) {
+        return trigger(player, "tensa_getsuga");
+    }
+
     /** Selects a directional PAL roll that matches the actual dodge vector. */
     public static boolean playDodge(Player player, float dx, float dz, String style) {
         Vec3 forward = Vec3.directionFromRotation(0, player.getYRot());
