@@ -81,8 +81,12 @@ def zangetsu():
     back = {"uv":[0,0,16,16],"rotation":180,"texture":"#p"}
     edge = {"uv":[0,0,16,16]}
     cap = {"uv":[0,0,16,16]}
-    return [{
-        "from":[5.2,-13.5,7.3],
+    return [
+    sym(1.7,1.5,-13.5,-3.0,"wrap"),
+    sym(2.1,1.8,-14.5,-13.2,"gold"),
+    sym(7.0,1.1,-3.8,-2.8,"iron"),
+    {
+        "from":[5.2,-3.0,7.3],
         "to":[10.8,31.5,8.7],
         "faces":{
             "north":dict(front),
@@ -119,7 +123,7 @@ def twinblades():  # один клинок пары; в игре рисуетс�
     return e
 SWORDS={"katana":katana,"shortsword":shortsword,"longsword":longsword,"zangetsu":zangetsu,"rapier":rapier,"twinblades":twinblades}
 EXTRA_MODELS={"katana_sheathed":katana_sheathed,"katana_scabbard":katana_scabbard}
-GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"zangetsu":-11.0,"rapier":1.0,"twinblades":-1.0}
+GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"zangetsu":-7.0,"rapier":1.0,"twinblades":-1.0}
 HAND_SCALE={"katana":0.85,"shortsword":0.85,"longsword":0.72,"zangetsu":0.72,"rapier":0.85,"twinblades":0.85}
 FIRST_SCALE={"katana":0.6,"shortsword":0.6,"longsword":0.5,"zangetsu":0.5,"rapier":0.6,"twinblades":0.6}
 
@@ -232,7 +236,7 @@ def build_moves():
       carry_hand())
 
     # ---- парные клинки ----
-    TG=([-34,-42,-12],[-34,42,12],0,0,0)
+    TG=([-20,-62,-22],[-20,62,22],0,0,0)
     LGd=[-34,42,12]
     m1=move(7,3,5,0.5,2.8,120,0.2,0.2,slash(-30,100,-100,0.7,2.2), tp(7,3,TG,([-115,35,25],LGd,25),([-65,-60,0],LGd,-25),15,-40), fp(7,3,[0.25,0.15,0,-10,20,-55],[-0.75,-0.1,-0.15,-35,-25,75]), side=0.3)
     m3=move(7,3,5,0.55,2.8,120,0.2,0.2,slash(10,-110,100,0.7,2.2), tp(7,3,TG,([-85,-70,0],LGd,-30),([-95,50,20],LGd,30),-10,25), fp(7,3,[-0.6,-0.05,0,-25,-15,70],[0.35,0.2,-0.15,-20,20,-65]), side=0.3)
@@ -265,8 +269,8 @@ def _grip_variant(base, name, two_handed):
         "rapier": (1.00, 1.08)
     }[name][1 if two_handed else 0]
     free_hand = {
-        "katana": [-24, -28, -16], "shortsword": [4, -4, -4],
-        "longsword": [-34, 36, -18], "zangetsu": [-32, 34, -18],
+        "katana": [-18, -18, -24], "shortsword": [0, -4, -8],
+        "longsword": [0, -5, -8], "zangetsu": [0, -5, -8],
         "rapier": [24, 4, -38]
     }[name]
 
@@ -409,6 +413,10 @@ def _pal_weapon_follow(frames, animation_name):
     if not frames:
         return frames
     style_name = next((name for name in SWORDS if animation_name == name or animation_name.startswith(name + "_")), "")
+    # Heavy blades remain rigidly attached to the hand bone. Their separate PAL pivot
+    # caused visible drift/floating during large two-handed swings.
+    if style_name in ("longsword", "zangetsu", "twinblades"):
+        return frames
     strength = {
         "katana": 0.34, "shortsword": 0.30, "longsword": 0.37,
         "zangetsu": 0.43, "rapier": 0.29, "twinblades": 0.35
