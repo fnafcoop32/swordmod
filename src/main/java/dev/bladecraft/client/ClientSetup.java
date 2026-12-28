@@ -8,6 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
@@ -20,6 +21,11 @@ public final class ClientSetup {
     public static final KeyMapping DODGE = new KeyMapping("key.bladecraft.dodge", InputConstants.KEY_V, "key.categories.bladecraft");
     public static final KeyMapping ABILITY = new KeyMapping("key.bladecraft.ability", InputConstants.KEY_G, "key.categories.bladecraft");
     public static final KeyMapping ABILITY_SECOND = new KeyMapping("key.bladecraft.ability_second", InputConstants.KEY_H, "key.categories.bladecraft");
+
+    @SubscribeEvent
+    public static void pal(FMLClientSetupEvent event) {
+        AbilityAnimations.register(event);
+    }
 
     @SubscribeEvent
     public static void keys(RegisterKeyMappingsEvent event) { event.register(HEAVY); event.register(DODGE); event.register(ABILITY); event.register(ABILITY_SECOND); }

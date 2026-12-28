@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.bladecraft.Bladecraft;
 import dev.bladecraft.StyleSwordItem;
+import dev.bladecraft.client.AbilityAnimations;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
@@ -31,7 +32,12 @@ public final class FirstPerson {
     public static void hand(RenderHandEvent event) {
         var mc = Minecraft.getInstance();
         var player = mc.player;
-        if (player == null || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
+        if (player == null) return;
+        if (AbilityAnimations.isPlaying(player)) {
+            event.setCanceled(true); // PAL's third-person player model renders the animated hands/items.
+            return;
+        }
+        if (!(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
         if (item.sheathes() && !ClientCombat.isDrawn(player)) {
             event.setCanceled(true);
             return;

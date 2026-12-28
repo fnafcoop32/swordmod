@@ -3,6 +3,7 @@ package dev.bladecraft.mixin;
 import dev.bladecraft.StyleSwordItem;
 import dev.bladecraft.Styles;
 import dev.bladecraft.client.ClientCombat;
+import dev.bladecraft.client.AbilityAnimations;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -28,6 +29,7 @@ public abstract class PlayerModelMixin<T extends LivingEntity> extends HumanoidM
     @Inject(method = "setupAnim(Lnet/minecraft/world/entity/LivingEntity;FFFFF)V", at = @At("TAIL"))
     private void bladecraft$pose(T entity, float swing, float swingAmount, float age, float headYaw, float headPitch, CallbackInfo ci) {
         if (!(entity instanceof Player player) || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
+        if (AbilityAnimations.isPlaying(player)) return; // PAL owns the full player pose during these abilities.
         Styles.Pose p = ClientCombat.pose(player, item);
         if (p == null) return; // меч не обнажён: руки как в ванилле
         boolean left = player.getMainArm() == HumanoidArm.LEFT;

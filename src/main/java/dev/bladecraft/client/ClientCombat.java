@@ -144,6 +144,7 @@ public final class ClientCombat {
                 || !(level.getEntity(entityId) instanceof Player player)
                 || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
         SWINGS.put(player.getUUID(), Swing.ability(item.style(), kind == 1));
+        AbilityAnimations.play(player, kind);
     }
 
     public static void confirmHit(int kind) {
