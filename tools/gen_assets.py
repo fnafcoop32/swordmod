@@ -746,6 +746,41 @@ def build_pal_animations(styles):
     _pal_add_pair(animations, "katana_draw_combo_0", 0.70, _pal_footwork(_pal_iai_draw_combo(), 0.70, 1, 1.0))
     _pal_add_pair(animations, "katana_draw_heavy", 1.10, _pal_footwork(_pal_iai_heavy(), 1.10, 1, 1.0))
     _pal_add_pair(animations, "katana_draw_parry", 0.75, _pal_footwork(_pal_iai_parry(), 0.75, -1, 0.7))
+
+    # Alternate katana grip: the saya is still braced during extraction, then the
+    # support hand joins the hilt before the two-handed cut reaches its contact frame.
+    def _scale_pal_frames(frames, scale):
+        return [(round(float(time) * scale, 4), frame) for time, frame in frames]
+
+    def _two_hand_draw_frames(frames, style_name, handoff_time):
+        result = []
+        for time, source in frames:
+            frame = json.loads(json.dumps(source))
+            if time >= handoff_time:
+                main = frame.get("right_arm", {}).get("rotation", [-55, -30, 0])
+                frame["left_arm"] = {"rotation": [
+                    round(main[0] * 0.88 - 7, 2),
+                    round(main[1] * 0.34 + 22, 2),
+                    round(-main[2] * 0.76 + 4, 2)
+                ]}
+            result.append((time, frame))
+        return result
+
+    def _one_hand_draw_frames(frames, style_name):
+        result = []
+        free_hand = styles[style_name]["oneHanded"]["guard"]["l"]
+        for time, source in frames:
+            frame = json.loads(json.dumps(source))
+            frame["left_arm"] = {"rotation": list(free_hand)}
+            result.append((time, frame))
+        return result
+
+    katana_2h_combo = _scale_pal_frames(_two_hand_draw_frames(_pal_iai_draw_combo(), "katana", 0.265), 1.10)
+    _pal_add_pair(animations, "katana_2h_draw_combo_0", 0.70 * 1.10,
+                  _pal_footwork(katana_2h_combo, 0.70 * 1.10, 1, 1.0))
+    katana_2h_heavy = _scale_pal_frames(_two_hand_draw_frames(_pal_iai_heavy(), "katana", 0.43), 1.10)
+    _pal_add_pair(animations, "katana_2h_draw_heavy", 1.10 * 1.10,
+                  _pal_footwork(katana_2h_heavy, 1.10 * 1.10, 1, 1.0))
     katana_draw = [
         _pal_pose(0.00, (0,0,0), (0,0,0)),
         _pal_pose(0.10, (-35,-18,-25), (-14,24,20), (-3,-6,0), (0,-2,0), (0,0,-4), (0,0,-2)),
@@ -764,6 +799,16 @@ def build_pal_animations(styles):
     _pal_add_pair(animations, "zangetsu_draw_combo_0", 0.90, _pal_footwork(_pal_back_draw_combo(), 0.90, 1, 0.9))
     _pal_add_pair(animations, "longsword_draw_heavy", 1.70, _pal_footwork(_pal_back_draw_heavy(), 1.70, 1, 1.0))
     _pal_add_pair(animations, "zangetsu_draw_heavy", 1.70, _pal_footwork(_pal_back_draw_heavy(), 1.70, 1, 1.0))
+
+    # One-handed greatsword draws keep the free hand clear instead of reusing
+    # the original two-handed reach-back choreography.
+    for style_name, tempo in (("longsword", 1.20), ("zangetsu", 1.27)):
+        combo_draw = _scale_pal_frames(_one_hand_draw_frames(_pal_back_draw_combo(), style_name), tempo)
+        _pal_add_pair(animations, f"{style_name}_1h_draw_combo_0", 0.90 * tempo,
+                      _pal_footwork(combo_draw, 0.90 * tempo, 1, 0.9))
+        heavy_draw = _scale_pal_frames(_one_hand_draw_frames(_pal_back_draw_heavy(), style_name), tempo)
+        _pal_add_pair(animations, f"{style_name}_1h_draw_heavy", 1.70 * tempo,
+                      _pal_footwork(heavy_draw, 1.70 * tempo, 1, 1.0))
     back_sheathe = [
         _pal_pose(0.00, (-55,-30,0), (-60,45,0), (0,10,0)),
         _pal_pose(0.16, (-92,-18,-20), (-72,32,18), (-8,-12,0), (2,3,0)),
