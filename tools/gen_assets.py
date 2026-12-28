@@ -76,14 +76,18 @@ def longsword():   # двуручный
 def zangetsu():
     # 3D Zangetsu cleaver. Front/back UVs map to the hand-painted texture,
     # narrow side UVs give the blade real steel thickness.
+    # Java block-model UVs are expressed in a 0..16 space even when the PNG
+    # is 64x64. Convert source pixel rectangles to that normalized space.
+    def uv16(rect):
+        return [round(float(value) / 4.0, 4) for value in rect]
     def uvbox(x0,y0,z0,x1,y1,z1,front,side,cap):
         faces={
-            "north":{"uv":list(front),"texture":"#p"},
-            "south":{"uv":list(front),"texture":"#p"},
-            "east":{"uv":list(side),"texture":"#p"},
-            "west":{"uv":list(side),"texture":"#p"},
-            "up":{"uv":list(cap),"texture":"#p"},
-            "down":{"uv":list(cap),"texture":"#p"}
+            "north":{"uv":uv16(front),"texture":"#p"},
+            "south":{"uv":uv16(front),"texture":"#p"},
+            "east":{"uv":uv16(side),"texture":"#p"},
+            "west":{"uv":uv16(side),"texture":"#p"},
+            "up":{"uv":uv16(cap),"texture":"#p"},
+            "down":{"uv":uv16(cap),"texture":"#p"}
         }
         return {"from":[x0,y0,z0],"to":[x1,y1,z1],"faces":faces}
     e=[
