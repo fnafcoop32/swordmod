@@ -57,6 +57,11 @@ public abstract class ItemInHandLayerMixin {
     private void bladecraft$wrist(LivingEntity entity, ItemStack stack, ItemDisplayContext context, HumanoidArm arm,
                                   PoseStack pose, MultiBufferSource buffers, int light, CallbackInfo ci) {
         if (!(entity instanceof Player player) || !(stack.getItem() instanceof StyleSwordItem item)) return;
+        if (item.isDual() && arm != player.getMainArm()) {
+            // Off-hand twinblade is displaced away from the torso; its mirrored
+            // display transform alone left both hilts too close together.
+            pose.translate(player.getMainArm() == HumanoidArm.RIGHT ? -0.10f : 0.10f, 0, 0);
+        }
         if (AbilityAnimations.isPlaying(player)) {
             // Keep the katana's blade-facing correction, then apply the independent animated weapon pivot.
             if (item.styleId().equals("katana") && arm == player.getMainArm())
