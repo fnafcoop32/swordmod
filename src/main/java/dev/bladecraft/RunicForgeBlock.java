@@ -9,6 +9,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -25,6 +26,12 @@ public final class RunicForgeBlock extends BaseEntityBlock {
 
     public RunicForgeBlock(Properties properties) {
         super(properties);
+    }
+
+    /** BaseEntityBlock скрывает модель по умолчанию — кузне нужна обычная статическая модель. */
+    @Override
+    protected RenderShape getRenderShape(BlockState state) {
+        return RenderShape.MODEL;
     }
 
     @Override
@@ -71,7 +78,7 @@ public final class RunicForgeBlock extends BaseEntityBlock {
     public static String abilityFor(ItemStack weapon, ItemStack rune) {
         if (!(weapon.getItem() instanceof StyleSwordItem sword) || rune.isEmpty()) return null;
         return switch (sword.styleId()) {
-            case "katana" -> rune.is(Bladecraft.KATANA_RUNE.get()) ? StyleSwordItem.DASH_STRIKE : null;
+            case "katana" -> (rune.is(Bladecraft.DASH_STRIKE.get()) || rune.is(Bladecraft.KATANA_RUNE.get())) ? StyleSwordItem.DASH_STRIKE : null;
             case "shortsword" -> rune.is(Bladecraft.SHORTSWORD_RUNE.get()) ? StyleSwordItem.DASH_STRIKE : null;
             case "longsword" -> rune.is(Bladecraft.LONGSWORD_RUNE.get()) ? StyleSwordItem.GROUND_SLAM : null;
             case "rapier" -> rune.is(Bladecraft.RAPIER_RUNE.get()) ? StyleSwordItem.DASH_STRIKE : null;
@@ -81,7 +88,8 @@ public final class RunicForgeBlock extends BaseEntityBlock {
     }
 
     public static boolean isSwordRune(ItemStack stack) {
-        return stack.is(Bladecraft.KATANA_RUNE.get())
+        return stack.is(Bladecraft.DASH_STRIKE.get())
+                || stack.is(Bladecraft.KATANA_RUNE.get())
                 || stack.is(Bladecraft.SHORTSWORD_RUNE.get())
                 || stack.is(Bladecraft.LONGSWORD_RUNE.get())
                 || stack.is(Bladecraft.RAPIER_RUNE.get())

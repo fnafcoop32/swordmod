@@ -54,8 +54,11 @@ public final class RunicForgeMenu extends AbstractContainerMenu {
 
         addSlot(new Slot(output, 0, 168, 54) {
             @Override public boolean mayPlace(ItemStack stack) { return false; }
+            @Override public boolean mayPickup(Player player) {
+                return RunicForgeMenu.this.canCraft();
+            }
             @Override public void onTake(Player player, ItemStack stack) {
-                RunicForgeMenu.this.consumeInputs();
+                RunicForgeMenu.this.consumeInputs(stack);
                 super.onTake(player, stack);
             }
         });
@@ -94,13 +97,24 @@ public final class RunicForgeMenu extends AbstractContainerMenu {
         }
     }
 
-    private void consumeInputs() {
-        // Повторная проверка не позволяет потратить предметы при пустом/устаревшем превью.
+    private void consumeInputs(ItemStack takenResult) {
+        // Slot.onTake вызывается уже после изъятия результата, поэтому выходной слот здесь пуст.
+        // Проверяем результат по его компонентам и только затем расходуем оба входа.
         ItemStack weapon = input.getItem(RunicForgeBlockEntity.WEAPON_SLOT);
         ItemStack rune = input.getItem(RunicForgeBlockEntity.RUNE_SLOT);
-        if (RunicForgeBlock.abilityFor(weapon, rune) == null || output.getItem(0).isEmpty()) return;
+        if (!(weapon.getItem() instanceof StyleSwordItem sword)) return;
+
+        String ability = RunicForgeBlock.abilityFor(weapon, rune);
+        if (ability == null || !sword.canAddAbility(weapon, ability)) return;
+
+        ItemStack expected = weapon.copy();
+        expected.setCount(1);
+        if (!sword.addAbility(expected, ability) || !ItemStack.matches(expected, takenResult)) return;
+
         input.removeItem(RunicForgeBlockEntity.WEAPON_SLOT, 1);
         input.removeItem(RunicForgeBlockEntity.RUNE_SLOT, 1);
+        input.setChanged();
+        if (forge != null) forge.setChanged();
         updateResult();
     }
 
@@ -142,17 +156,13 @@ public final class RunicForgeMenu extends AbstractContainerMenu {
         Slot slot = slots.get(index);
         if (!slot.hasItem()) return ItemStack.EMPTY;
 
-        ItemStack original = slot.getItem();
-        ItemStack moving = original.copy();
+        ItemStack moving = slot.getItem();
+        ItemStack original = moving.copy();
 
         if (index == 2) {
             if (!moveItemStackTo(moving, 3, slots.size(), true)) return ItemStack.EMPTY;
             slot.onQuickCraft(moving, original);
-            slot.onTake(player, original);
-            return original.copy();
-        }
-
-        if (index < 2) {
+        } else if (index < 2) {
             if (!moveItemStackTo(moving, 3, slots.size(), true)) return ItemStack.EMPTY;
         } else if (moving.getItem() instanceof StyleSwordItem) {
             if (!moveItemStackTo(moving, 0, 1, false)) return ItemStack.EMPTY;
@@ -165,8 +175,9 @@ public final class RunicForgeMenu extends AbstractContainerMenu {
         }
 
         if (moving.getCount() == original.getCount()) return ItemStack.EMPTY;
-        slot.setByPlayer(moving.isEmpty() ? ItemStack.EMPTY : moving);
-        slot.onTake(player, moving);
+        if (moving.isEmpty()) slot.setByPlayer(ItemStack.EMPTY);
+        else slot.setChanged();
+        slot.onTake(player, original);
         return original;
     }
 

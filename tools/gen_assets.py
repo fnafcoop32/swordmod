@@ -217,17 +217,17 @@ def build_moves():
       parry_move(13,TG,TP,0,[-0.25,0.3,-0.2,-30,25,25]), carry_hand())
     return {"katana":katana_s,"shortsword":short_s,"longsword":long_s,"rapier":rapier_s,"twinblades":twin_s}
 
-LANG={"ru_ru":{"katana":"Катана","shortsword":"Короткий меч","longsword":"Длинный меч (двуручный)","rapier":"Рапира","twinblades":"Парные клинки","steel":"Сталь","ground_slam":"Руна удара по земле","dash_strike":"Руна стремительного удара","forge":"Руническая кузница","ability":"Способность","ability_second":"Вторая способность","forge_weapon":"Оружие","forge_rune":"Руна","forge_result":"Результат","forge_ready":"Руна вплавлена!","forge_mismatch":"Эта руна не подходит к мечу","forge_waiting":"Помести вторую часть","forge_instructions":"Меч + его руна = пробуждённый клинок","katana_rune":"Руна катаны","shortsword_rune":"Руна короткого меча","longsword_rune":"Руна длинного меча","rapier_rune":"Руна рапиры","twinblades_rune":"Руна парных клинков",
+LANG={"ru_ru":{"katana":"Катана","shortsword":"Короткий меч","longsword":"Длинный меч (двуручный)","rapier":"Рапира","twinblades":"Парные клинки","steel":"Сталь","ground_slam":"Руна удара по земле","dash_strike":"Руна стремительного удара (катана)","forge":"Руническая кузница","ability":"Способность","ability_second":"Вторая способность","forge_weapon":"Оружие","forge_rune":"Руна","forge_result":"Результат","forge_ready":"Руна вплавлена!","forge_mismatch":"Эта руна не подходит к мечу","forge_waiting":"Помести вторую часть","forge_instructions":"Меч + его руна = пробуждённый клинок","katana_rune":"Руна катаны","shortsword_rune":"Руна короткого меча","longsword_rune":"Руна длинного меча","rapier_rune":"Руна рапиры","twinblades_rune":"Руна парных клинков",
    "tab":"Bladecraft: клинки","heavy":"Сильная атака","dodge":"Уклонение","cat":"Bladecraft","swing":"Взмах клинка","hit":"Удар клинком","parry":"Парирование","dodgeS":"Уклонение","draw":"Клинок достают","sheathe":"Клинок убирают"},
  "en_us":{"katana":"Katana","shortsword":"Shortsword","longsword":"Longsword (two-handed)","rapier":"Rapier","twinblades":"Twin Blades",
-   "tab":"Bladecraft","heavy":"Heavy attack","dodge":"Dodge","cat":"Bladecraft","swing":"Blade swings","hit":"Blade hits","parry":"Parry","dodgeS":"Dodge","draw":"Blade drawn","sheathe":"Blade sheathed","steel":"Steel","ground_slam":"Ground Slam Rune","dash_strike":"Dash Strike Rune","forge":"Runic Forge","ability":"Ability","ability_second":"Second ability","forge_weapon":"Weapon","forge_rune":"Rune","forge_result":"Result","forge_ready":"Rune bound!","forge_mismatch":"This rune does not match the sword","forge_waiting":"Insert the other piece","forge_instructions":"Sword + matching rune = awakened blade","katana_rune":"Katana Rune","shortsword_rune":"Shortsword Rune","longsword_rune":"Longsword Rune","rapier_rune":"Rapier Rune","twinblades_rune":"Twin Blades Rune"}}
+   "tab":"Bladecraft","heavy":"Heavy attack","dodge":"Dodge","cat":"Bladecraft","swing":"Blade swings","hit":"Blade hits","parry":"Parry","dodgeS":"Dodge","draw":"Blade drawn","sheathe":"Blade sheathed","steel":"Steel","ground_slam":"Ground Slam Rune","dash_strike":"Dash Strike Rune (Katana)","forge":"Runic Forge","ability":"Ability","ability_second":"Second ability","forge_weapon":"Weapon","forge_rune":"Rune","forge_result":"Result","forge_ready":"Rune bound!","forge_mismatch":"This rune does not match the sword","forge_waiting":"Insert the other piece","forge_instructions":"Sword + matching rune = awakened blade","katana_rune":"Katana Rune","shortsword_rune":"Shortsword Rune","longsword_rune":"Longsword Rune","rapier_rune":"Rapier Rune","twinblades_rune":"Twin Blades Rune"}}
 RECIPES={"katana":([" LS","LSL","PL "],{"L":"leather","S":"bladecraft:steel","P":"stick"}),
  "shortsword":([" S "," S "," P "],{"S":"bladecraft:steel","P":"stick"}),
  "longsword":([" S "," S "," I "],{"S":"bladecraft:steel","I":"iron_sword"}),
  "rapier":(["  S"," SI","PI "],{"S":"bladecraft:steel","I":"iron_ingot","P":"stick"}),
  "twinblades":(["S S","S S","P P"],{"S":"bladecraft:steel","P":"stick"}),
  "steel":([" C "," I "," C "],{"I":"iron_ingot","C":"coal"}),
- "katana_rune":([" A ","SLS"," G "],{"A":"amethyst_shard","S":"bladecraft:steel","L":"leather","G":"gold_nugget"}),
+ "dash_strike_rune":([" A ","SLS"," G "],{"A":"amethyst_shard","S":"bladecraft:steel","L":"leather","G":"gold_nugget"}),
  "shortsword_rune":([" E "," S "," I "],{"E":"emerald","S":"bladecraft:steel","I":"iron_nugget"}),
  "longsword_rune":([" D ","SGS"," G "],{"D":"diamond","S":"bladecraft:steel","G":"gold_nugget"}),
  "rapier_rune":([" L ","CSC"," I "],{"L":"lapis_lazuli","C":"copper_ingot","S":"bladecraft:steel","I":"iron_nugget"}),
@@ -260,15 +260,21 @@ if __name__=="__main__":
     from PIL import ImageDraw
     steel=Image.new("RGBA",(16,16),(0,0,0,0))
     draw=ImageDraw.Draw(steel)
-    # Холодный стальной слиток: более строгая трапециевидная форма,
-    # тёмный графитовый корпус и узкие серебристые фаски.
-    draw.polygon([(3,5),(6,2),(11,2),(14,5),(15,9),(12,12),(4,12),(1,9)], fill=(24,29,37,255))
-    draw.polygon([(4,5),(6,3),(11,3),(13,5),(14,8),(11,10),(5,10),(3,8)], fill=(55,64,76,255))
-    draw.polygon([(5,5),(7,4),(11,4),(12,5),(13,7),(10,9),(5,9),(4,7)], fill=(83,94,108,255))
-    draw.polygon([(6,4),(11,4),(12,5),(8,5),(6,6)], fill=(126,138,151,255))
-    draw.line([(3,6),(5,4),(10,4)], fill=(148,159,171,255), width=1)
-    draw.line([(4,10),(11,10),(13,8)], fill=(38,45,56,255), width=1)
-    draw.point((2,8), fill=(101,112,126,255))
+    # Новая сталь сохраняет узнаваемый силуэт ванильного железного слитка:
+    # вытянутый брусок со скошенными торцами, но перекована в палитру Bladecraft.
+    # Графитовая основа, холодные серебряные грани, приглушённый алый шов и бронзовая искра.
+    draw.polygon([(3,6),(6,3),(11,3),(14,6),(13,9),(10,11),(5,10),(2,8)], fill=(13,16,22,255))
+    draw.polygon([(4,6),(6,4),(11,4),(13,6),(12,8),(9,10),(5,9),(3,8)], fill=(43,49,59,255))
+    draw.polygon([(5,6),(7,4),(11,4),(12,6),(10,8),(5,8),(4,7)], fill=(91,101,115,255))
+    draw.polygon([(6,5),(8,4),(11,4),(12,5),(9,6),(5,6)], fill=(153,164,177,255))
+    draw.line([(6,4),(8,3),(11,3),(13,5)], fill=(202,210,217,255), width=1)
+    draw.line([(4,6),(5,5),(8,5)], fill=(177,188,199,255), width=1)
+    draw.polygon([(5,8),(9,8),(12,7),(11,9),(9,10),(5,9)], fill=(29,34,43,255))
+    draw.line([(4,8),(6,9),(9,9)], fill=(82,91,104,255), width=1)
+    draw.line([(11,9),(12,8)], fill=(119,42,49,255), width=1)
+    draw.point((10,8), fill=(173,74,63,255))
+    draw.point((7,7), fill=(203,157,111,255))
+    draw.point((3,7), fill=(95,105,119,255))
     steel.save(os.path.join(ROOT,"assets/bladecraft/textures/item/steel.png"))
 
     os.makedirs(os.path.join(ROOT,"assets/bladecraft/textures/block"), exist_ok=True)
@@ -404,7 +410,9 @@ if __name__=="__main__":
         block_element(2,13,12,4,15,14,"trim","trim","bottom"),
         block_element(12,13,12,14,15,14,"trim","trim","bottom")
     ]
-    out("assets/bladecraft/models/block/runic_forge.json",{"textures":{"side":"bladecraft:block/runic_forge_side","top":"bladecraft:block/runic_forge_top","bottom":"bladecraft:block/runic_forge_bottom","trim":"bladecraft:block/runic_forge_trim","core":"bladecraft:block/runic_forge_core"},"elements":forge_elements})
+    out("assets/bladecraft/models/block/runic_forge.json",{"parent":"minecraft:block/block","ambientocclusion":True,
+        "textures":{"side":"bladecraft:block/runic_forge_side","top":"bladecraft:block/runic_forge_top","bottom":"bladecraft:block/runic_forge_bottom","trim":"bladecraft:block/runic_forge_trim","core":"bladecraft:block/runic_forge_core","particle":"bladecraft:block/runic_forge_side"},
+        "elements":forge_elements})
     out("assets/bladecraft/models/item/runic_forge.json",{"parent":"bladecraft:block/runic_forge"})
     out("assets/bladecraft/models/item/ground_slam_rune.json",{"parent":"minecraft:item/generated","textures":{"layer0":"bladecraft:item/ground_slam_rune"}})
     out("assets/bladecraft/models/item/dash_strike_rune.json",{"parent":"minecraft:item/generated","textures":{"layer0":"bladecraft:item/dash_strike_rune"}})

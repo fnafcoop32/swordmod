@@ -29,7 +29,7 @@ public class Bladecraft {
     public static final DeferredItem<StyleSwordItem> TWINBLADES = sword("twinblades", 1, -1.0f, false, true);
     public static final DeferredItem<Item> STEEL = ITEMS.register("steel", () -> new Item(new Item.Properties()));
     public static final DeferredItem<Item> GROUND_SLAM = ITEMS.register("ground_slam_rune", () -> new Item(new Item.Properties()));
-    public static final DeferredItem<Item> DASH_STRIKE = ITEMS.register("dash_strike_rune", () -> new Item(new Item.Properties()));
+    public static final DeferredItem<Item> DASH_STRIKE = ITEMS.register("dash_strike_rune", () -> new Item(new Item.Properties().stacksTo(1)));
     public static final DeferredItem<Item> KATANA_RUNE = ITEMS.register("katana_rune", () -> new Item(new Item.Properties().stacksTo(1)));
     public static final DeferredItem<Item> SHORTSWORD_RUNE = ITEMS.register("shortsword_rune", () -> new Item(new Item.Properties().stacksTo(1)));
     public static final DeferredItem<Item> LONGSWORD_RUNE = ITEMS.register("longsword_rune", () -> new Item(new Item.Properties().stacksTo(1)));
@@ -65,7 +65,7 @@ public class Bladecraft {
                     out.accept(RAPIER.get());
                     out.accept(TWINBLADES.get());
                     out.accept(STEEL.get());
-                    out.accept(KATANA_RUNE.get());
+                    out.accept(DASH_STRIKE.get());
                     out.accept(SHORTSWORD_RUNE.get());
                     out.accept(LONGSWORD_RUNE.get());
                     out.accept(RAPIER_RUNE.get());
