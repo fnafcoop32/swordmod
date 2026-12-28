@@ -72,7 +72,6 @@ public class Bladecraft {
                     out.accept(KATANA_RUNE.get());
                     out.accept(SHORTSWORD_RUNE.get());
                     out.accept(LONGSWORD_RUNE.get());
-                    out.accept(ZANGETSU_RUNE.get());
                     out.accept(RAPIER_RUNE.get());
                     out.accept(TWINBLADES_RUNE.get());
                     out.accept(RUNIC_FORGE.get());
