@@ -31,10 +31,20 @@ public abstract class PlayerModelMixin<T extends LivingEntity> extends HumanoidM
         if (!(entity instanceof Player player) || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
         if (AbilityAnimations.isPlaying(player)) return; // PAL owns the full player pose during these abilities.
         Styles.Pose p = ClientCombat.pose(player, item);
-        if (p == null) return; // меч не обнажён: руки как в ванилле
         boolean left = player.getMainArm() == HumanoidArm.LEFT;
         float side = left ? -1 : 1;
         ModelPart main = left ? leftArm : rightArm, off = left ? rightArm : leftArm;
+        if (p == null) {
+            // Пока катана в ножнах и выбрана одноручная стойка, свободная рука
+            // спокойно лежит на сая у бедра, не поднимая основную руку.
+            if (item.styleId().equals("katana") && !item.isTwoHanded(player.getMainHandItem())
+                    && player.getOffhandItem().isEmpty()) {
+                bladecraft$arm(off, new float[] {-24, -28, -16}, side, 0);
+                rightSleeve.copyFrom(rightArm);
+                leftSleeve.copyFrom(leftArm);
+            }
+            return;
+        }
 
         float bodyYaw = side * p.body() * Mth.DEG_TO_RAD;
         body.yRot = bodyYaw;
