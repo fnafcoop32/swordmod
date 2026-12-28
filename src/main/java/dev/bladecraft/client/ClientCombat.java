@@ -1,6 +1,5 @@
 package dev.bladecraft.client;
 
-import com.mojang.blaze3d.vertex.PoseStack;
 import dev.bladecraft.*;
 import java.util.*;
 import net.minecraft.client.Minecraft;
@@ -23,10 +22,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
-import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
-import org.joml.Quaternionf;
 
 @EventBusSubscriber(modid = Bladecraft.ID, value = Dist.CLIENT)
 public final class ClientCombat {
@@ -99,6 +96,8 @@ public final class ClientCombat {
     private static final Map<UUID, Swing> SWINGS = new HashMap<>();
     private static final Map<UUID, Dodge> DODGES = new HashMap<>();
     private static final Map<UUID, Integer> DRAWN = new HashMap<>();
+    private static final Map<UUID, Integer> SHEATHING = new HashMap<>();
+    private static final int SHEATHE_ANIMATION_TICKS = 13;
     public static final Stamina.State STAMINA = new Stamina.State();
     private static int comboNext, comboTimer, queued, parryCooldown, dodgeCooldown; // queued: 0 нет, 1 лёгкий, 2 тяжёлый, 3 парирование
     private static float shake, fovKick;
@@ -129,13 +128,22 @@ public final class ClientCombat {
     public static void remoteSwing(int entityId, int index) {
         var level = Minecraft.getInstance().level;
         if (level != null && level.getEntity(entityId) instanceof Player p && p.getMainHandItem().getItem() instanceof StyleSwordItem item
-                && (index >= -1 || item.style().parry() != null))
+                && (index >= -1 || item.style().parry() != null)) {
+            Swing current = SWINGS.get(p.getUUID());
+            // Tracking packets can also reach the owner; do not restart its predicted local clip.
+            if (current != null && current.index == index && current.age() <= 2) return;
+            boolean wasDrawn = isDrawn(p);
             SWINGS.put(p.getUUID(), new Swing(item.style(), index));
+            AbilityAnimations.playSwing(p, item, index, wasDrawn);
+        }
     }
 
     public static void remoteDodge(int entityId, float dx, float dz) {
         var level = Minecraft.getInstance().level;
-        if (level != null && level.getEntity(entityId) instanceof Player p) DODGES.put(p.getUUID(), new Dodge(dx, dz));
+        if (level != null && level.getEntity(entityId) instanceof Player p) {
+            DODGES.put(p.getUUID(), new Dodge(dx, dz));
+            AbilityAnimations.playDodge(p, dx, dz);
+        }
     }
 
     public static void remoteAbility(int entityId, int kind) {
@@ -191,7 +199,7 @@ public final class ClientCombat {
     public static void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || mc.level == null) { SWINGS.clear(); DODGES.clear(); DRAWN.clear(); queued = 0; return; }
+        if (player == null || mc.level == null) { SWINGS.clear(); DODGES.clear(); DRAWN.clear(); SHEATHING.clear(); queued = 0; return; }
         if (mc.isPaused()) return;
         shake *= 0.65f;
         fovKick *= 0.8f;
@@ -224,12 +232,49 @@ public final class ClientCombat {
 
         for (Player p : mc.level.players()) {
             UUID id = p.getUUID();
-            if (!(p.getMainHandItem().getItem() instanceof StyleSwordItem item)) { DRAWN.remove(id); continue; }
+            if (!(p.getMainHandItem().getItem() instanceof StyleSwordItem item)) {
+                DRAWN.remove(id);
+                SHEATHING.remove(id);
+                continue;
+            }
+
+            boolean active = SWINGS.containsKey(id) || (item.isTwoHanded() && p.isUsingItem());
+            Integer sheatheTicks = SHEATHING.get(id);
+            if (sheatheTicks != null) {
+                if (active) {
+                    // A fresh input interrupts the return-to-sheath animation cleanly.
+                    SHEATHING.remove(id);
+                    DRAWN.put(id, DRAW_TIME);
+                    continue;
+                }
+                int left = sheatheTicks - 1;
+                if (left <= 0) {
+                    SHEATHING.remove(id);
+                    DRAWN.remove(id);
+                    continue;
+                }
+                SHEATHING.put(id, left);
+                DRAWN.put(id, 1); // keep the hand item visible until PAL finishes the sheath clip
+                continue;
+            }
+
             int d = DRAWN.getOrDefault(id, 0);
-            if (SWINGS.containsKey(id) || (item.isTwoHanded() && p.isUsingItem())) {
-                if (d <= 0) carrySound(p, item, "draw_");
+            if (active) {
+                if (d <= 0) {
+                    // First attack may already be playing its own draw-and-slash clip.
+                    if (!AbilityAnimations.isPlaying(p)) AbilityAnimations.playDraw(p, item.styleId());
+                    carrySound(p, item, "draw_");
+                }
                 d = DRAW_TIME;
-            } else if (d > 0 && --d == 0) carrySound(p, item, "sheathe_");
+            } else if (d > 0 && --d == 0) {
+                if (item.sheathes() && AbilityAnimations.playSheathe(p, item.styleId())) {
+                    SHEATHING.put(id, SHEATHE_ANIMATION_TICKS);
+                    d = 1;
+                    carrySound(p, item, "sheathe_");
+                } else {
+                    carrySound(p, item, "sheathe_");
+                }
+            }
             if (d > 0) DRAWN.put(id, d); else DRAWN.remove(id);
         }
 
@@ -251,8 +296,10 @@ public final class ClientCombat {
         queued = 0;
         if (player.isUsingItem()) mc.gameMode.releaseUsingItem(player);
         int index = q == 3 ? -2 : q == 2 ? -1 : comboNext % item.style().combo().size();
+        boolean wasDrawn = isDrawn(player);
         Swing swing = new Swing(item.style(), index);
         SWINGS.put(player.getUUID(), swing);
+        AbilityAnimations.playSwing(player, item, index, wasDrawn);
         if (q == 3) {
             parryCooldown = swing.move.duration();
             PacketDistributor.sendToServer(new Network.Parry());
@@ -286,6 +333,7 @@ public final class ClientCombat {
         p.hasImpulse = true;
         dodgeCooldown = ServerCombat.DODGE_COOLDOWN;
         DODGES.put(p.getUUID(), new Dodge((float) d.x, (float) d.z));
+        AbilityAnimations.playDodge(p, (float) d.x, (float) d.z);
         fovKick = 8;
         PacketDistributor.sendToServer(new Network.Dodge((float) d.x, (float) d.z));
     }
@@ -312,23 +360,4 @@ public final class ClientCombat {
         if (fovKick > 0.05f) event.setFOV(event.getFOV() + fovKick);
     }
 
-    private static float ease(float x) { return x * x * (3 - 2 * x); }
-
-    /** Кувырок: вращаем всю модель игрока вокруг горизонтальной оси, перпендикулярной направлению рывка. */
-    @SubscribeEvent
-    public static void rollPre(RenderPlayerEvent.Pre event) {
-        Dodge d = DODGES.get(event.getEntity().getUUID());
-        if (d == null) return;
-        float progress = Mth.clamp((d.age + event.getPartialTick()) / Dodge.LENGTH, 0, 1);
-        PoseStack ps = event.getPoseStack();
-        ps.pushPose();
-        ps.translate(0, 0.9, 0);
-        ps.mulPose(new Quaternionf().rotationAxis(Mth.TWO_PI * ease(progress), d.dz, 0, -d.dx));
-        ps.translate(0, -0.9, 0);
-    }
-
-    @SubscribeEvent
-    public static void rollPost(RenderPlayerEvent.Post event) {
-        if (DODGES.containsKey(event.getEntity().getUUID())) event.getPoseStack().popPose();
-    }
 }

@@ -5,6 +5,7 @@ import com.mojang.math.Axis;
 import dev.bladecraft.StyleSwordItem;
 import dev.bladecraft.Styles;
 import dev.bladecraft.client.ClientCombat;
+import dev.bladecraft.client.AbilityAnimations;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.world.entity.HumanoidArm;
@@ -56,6 +57,12 @@ public abstract class ItemInHandLayerMixin {
     private void bladecraft$wrist(LivingEntity entity, ItemStack stack, ItemDisplayContext context, HumanoidArm arm,
                                   PoseStack pose, MultiBufferSource buffers, int light, CallbackInfo ci) {
         if (!(entity instanceof Player player) || !(stack.getItem() instanceof StyleSwordItem item)) return;
+        if (AbilityAnimations.isPlaying(player)) {
+            // PAL animates the arms and held-item bones; only retain the katana's static blade-facing correction.
+            if (item.styleId().equals("katana") && arm == player.getMainArm())
+                pose.mulPose(Axis.YP.rotationDegrees(180));
+            return;
+        }
         Styles.Pose p = ClientCombat.pose(player, item);
         if (p == null) return;
         float angle = arm == player.getMainArm() ? p.w() : p.w2();

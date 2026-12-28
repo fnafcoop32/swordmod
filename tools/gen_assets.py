@@ -188,7 +188,7 @@ def build_moves():
     # ---- катана (в ножнах на левом бедре) ----
     KG=([-45,-25,0],[-50,40,0],8)
     katana_s=style([90,190,255],KG,[
-      move(10,4,7,0.85,3.2,130,0.25,0.3,slash(-25,100,-100), tp(10,4,KG,([-110,45,20],[-80,55,0],35),([-60,-65,0],[-55,0,0],-35)), fp(10,4,[0.25,0.15,0,-10,20,-55],[-0.75,-0.1,-0.15,-35,-25,75])),
+      move(14,6,10,0.95,3.2,130,0.25,0.3,slash(-25,100,-100), tp(14,6,KG,([-110,45,20],[-80,55,0],35),([-60,-65,0],[-55,0,0],-35)), fp(14,6,[0.25,0.15,0,-10,20,-55],[-0.75,-0.1,-0.15,-35,-25,75])),
       move(10,4,7,0.9,3.2,130,0.25,0.3,slash(25,-100,100), tp(10,4,KG,([-70,-65,0],[-60,0,0],-40),([-100,55,30],[-60,30,0],40)), fp(10,4,[-0.6,-0.05,0,-25,-15,70],[0.35,0.2,-0.15,-20,20,-65])),
       move(16,7,13,1.5,3.6,100,0.6,0.7,slash(-90,110,-60,1.0,3.0), tp(16,7,KG,([-190,-10,0],[-185,25,0],10),([-30,-15,0],[-35,30,0],-5)), fp(16,7,[-0.3,0.45,0.1,30,0,-5],[-0.45,-0.35,-0.3,-95,0,10])),
     ], move(22,11,20,2.2,4.0,200,0.9,1.0,slash(-5,170,-170,1.0,3.4), tp(22,11,KG,([-80,75,30],[-70,75,0],70),([-85,-75,0],[-70,-30,0],-70)), fp(22,11,[0.3,-0.05,0.1,-60,35,-80],[-0.95,0,-0.25,-75,-35,85]),True),
@@ -241,6 +241,252 @@ def build_moves():
       parry_move(13,TG,TP,0,[-0.25,0.3,-0.2,-30,25,25]), carry_hand())
     return {"katana":katana_s,"shortsword":short_s,"longsword":long_s,"zangetsu":zangetsu_s,"rapier":rapier_s,"twinblades":twin_s}
 
+
+
+# ---------- PAL animations ----------
+# The JSON layout follows Bedrock/Blockbench animation keys; PAL resolves every
+# named clip under assets/bladecraft/player_animations, regardless of source filename.
+def _pal_time(value):
+    text = f"{float(value):.4f}".rstrip("0").rstrip(".")
+    return text if text else "0"
+
+def _pal_mirror_rotation(value):
+    return [round(float(value[0]), 3), round(-float(value[1]), 3), round(-float(value[2]), 3)]
+
+def _pal_mirror_frames(frames):
+    swap = {
+        "right_arm": "left_arm", "left_arm": "right_arm",
+        "right_item": "left_item", "left_item": "right_item",
+        "right_leg": "left_leg", "left_leg": "right_leg"
+    }
+    mirrored = []
+    for time, source in frames:
+        target = {}
+        for bone, channels in source.items():
+            dest_bone = swap.get(bone, bone)
+            dest_channels = {}
+            for channel, values in channels.items():
+                if channel.endswith("_mode"):
+                    dest_channels[channel] = values
+                elif channel == "rotation":
+                    dest_channels[channel] = _pal_mirror_rotation(values)
+                elif channel == "position":
+                    dest_channels[channel] = [-round(float(values[0]), 3), round(float(values[1]), 3), round(float(values[2]), 3)]
+                else:
+                    dest_channels[channel] = values
+            target[dest_bone] = dest_channels
+        mirrored.append((time, target))
+    return mirrored
+
+def _pal_pack_clip(length, frames):
+    bones = {}
+    bone_names = {bone for _, frame in frames for bone in frame}
+    for bone in sorted(bone_names):
+        channels = {}
+        for channel in ("rotation", "position"):
+            samples = []
+            for time, frame in frames:
+                if bone not in frame or channel not in frame[bone]:
+                    continue
+                value = frame[bone][channel]
+                mode = frame[bone].get(channel + "_mode", "catmullrom")
+                samples.append((_pal_time(time), {
+                    "post": [round(float(v), 3) for v in value],
+                    "lerp_mode": mode
+                }))
+            if samples:
+                channels[channel] = {key: value for key, value in samples}
+        if channels:
+            bones[bone] = channels
+    return {"animation_length": round(float(length), 4), "loop": False, "bones": bones}
+
+def _pal_add_pair(animations, name, length, frames):
+    animations[name] = _pal_pack_clip(length, frames)
+    animations[name + "_left"] = _pal_pack_clip(length, _pal_mirror_frames(frames))
+
+def _pal_move_frames(move):
+    frames = []
+    duration = max(1.0, float(move["duration"]))
+    keys = move["third"]
+    initial_r = keys[0]["r"]
+    initial_l = keys[0]["l"]
+    for pose in keys:
+        time = float(pose["t"])
+        phase = math.sin(math.pi * max(0.0, min(1.0, time / duration)))
+        r, l = pose["r"], pose["l"]
+        body_yaw = float(pose.get("body", 0))
+        main_wrist = float(pose.get("w", 0))
+        off_wrist = float(pose.get("w2", 0))
+        # Small counter-step and torso follow-through keep the combat motion grounded.
+        drive = min(1.0, (abs(r[0] - initial_r[0]) + abs(l[0] - initial_l[0])) / 210.0)
+        frames.append((time / 20.0, {
+            "body": {"position": [0, -0.25 * phase, 0]},
+            "torso": {"rotation": [0, body_yaw, 0]},
+            "head": {"rotation": [0, -body_yaw * 0.16, 0]},
+            "right_arm": {"rotation": r},
+            "left_arm": {"rotation": l},
+            "right_item": {"rotation": [main_wrist, 0, 0]},
+            "left_item": {"rotation": [off_wrist, 0, 0]},
+            "right_leg": {"rotation": [-4.0 * drive, 0, -2.0 * drive]},
+            "left_leg": {"rotation": [4.0 * drive, 0, 2.0 * drive]}
+        }))
+    return frames
+
+def _pal_pose(time, right_arm, left_arm, torso=(0, 0, 0), head=(0, 0, 0),
+              right_item=(0, 0, 0), left_item=(0, 0, 0),
+              body_pos=(0, 0, 0), right_leg=(0, 0, 0), left_leg=(0, 0, 0)):
+    return (time, {
+        "body": {"position": list(body_pos)},
+        "torso": {"rotation": list(torso)},
+        "head": {"rotation": list(head)},
+        "right_arm": {"rotation": list(right_arm)},
+        "left_arm": {"rotation": list(left_arm)},
+        "right_item": {"rotation": list(right_item)},
+        "left_item": {"rotation": list(left_item)},
+        "right_leg": {"rotation": list(right_leg)},
+        "left_leg": {"rotation": list(left_leg)}
+    })
+
+def _pal_iai_draw_combo():
+    # 14 ticks total; server damage is scheduled on tick 6, exactly at the draw-cut contact.
+    return [
+        _pal_pose(0.00, (0,0,0), (0,0,0)),
+        _pal_pose(0.06, (-30,-15,-22), (-12,18,12), (-3,-4,0), (0,-2,0), (0,0,-4), (0,0,0), (0,-0.2,0)),
+        _pal_pose(0.13, (-58,-27,-42), (-24,32,28), (-6,-12,-2), (2,2,0), (0,0,-12), (0,0,-5), (0,-0.6,0), (2,0,-2), (-2,0,2)),
+        _pal_pose(0.20, (-108,-22,-38), (-36,40,30), (-9,-20,2), (4,5,0), (0,0,-30), (0,0,-10), (0,-0.5,0), (5,0,-4), (-4,0,4)),
+        _pal_pose(0.265, (-145,-8,-18), (-46,36,22), (-8,8,2), (-2,-3,0), (0,0,-12), (0,0,-4), (0,0,-0.3), (6,0,-5), (-5,0,5)),
+        _pal_pose(0.30, (12,6,15), (-45,26,10), (14,18,4), (8,-8,0), (0,0,82), (0,0,12), (0,0.6,-1.2), (-8,0,5), (8,0,-5)),
+        _pal_pose(0.40, (28,20,20), (-25,12,8), (10,8,2), (6,-4,0), (0,0,40), (0,0,4), (0,0.2,-0.5), (-5,0,3), (5,0,-3)),
+        _pal_pose(0.53, (-42,-18,-10), (-44,34,8), (2,3,0), (0,0,0), (0,0,8), (0,0,0)),
+        _pal_pose(0.70, (-45,-25,0), (-50,40,0), (0,8,0))
+    ]
+
+def _pal_iai_heavy():
+    return [
+        _pal_pose(0.00, (0,0,0), (0,0,0)),
+        _pal_pose(0.08, (-28,-14,-20), (-14,18,12), (-2,-4,0), (0,-2,0)),
+        _pal_pose(0.20, (-58,-26,-40), (-26,32,28), (-6,-12,-2), (2,2,0), (0,0,-10), (0,0,-4), (0,-0.6,0)),
+        _pal_pose(0.32, (-102,-22,-36), (-40,38,30), (-10,-18,0), (4,4,0), (0,0,-28), (0,0,-8), (0,-0.4,0)),
+        _pal_pose(0.43, (-155,-10,-20), (-55,32,18), (-14,10,4), (-4,-4,0), (0,0,-8), (0,0,-4), (0,0.3,0)),
+        _pal_pose(0.55, (28,8,20), (22,20,12), (24,15,8), (10,-8,0), (0,0,128), (0,0,18), (0,0.9,-1.4), (-10,0,6), (9,0,-6)),
+        _pal_pose(0.70, (42,15,18), (18,16,8), (15,8,3), (5,-4,0), (0,0,62), (0,0,8), (0,0.3,-0.5)),
+        _pal_pose(0.88, (-25,-12,-8), (-35,28,8), (4,3,0), (0,0,0), (0,0,12), (0,0,0)),
+        _pal_pose(1.10, (-45,-25,0), (-50,40,0), (0,8,0))
+    ]
+
+def _pal_iai_parry():
+    return [
+        _pal_pose(0.00, (0,0,0), (0,0,0)),
+        _pal_pose(0.08, (-32,-18,-25), (-14,20,14), (-4,-6,0), (0,-2,0)),
+        _pal_pose(0.18, (-70,-25,-42), (-32,35,28), (-8,-14,0), (2,2,0), (0,0,-14), (0,0,-6)),
+        _pal_pose(0.28, (-108,-6,-20), (-55,36,16), (-10,8,2), (-2,-2,0), (0,0,12), (0,0,0)),
+        _pal_pose(0.38, (-68,-18,-12), (-48,32,8), (0,8,0), (0,0,0), (0,0,0), (0,0,0)),
+        _pal_pose(0.75, (-68,-18,-12), (-48,32,8), (0,8,0), (0,0,0), (0,0,0), (0,0,0))
+    ]
+
+def _pal_katana_sheathe():
+    return [
+        _pal_pose(0.00, (-45,-25,0), (-50,40,0), (0,8,0)),
+        _pal_pose(0.10, (-52,-30,-28), (-20,28,24), (-4,-8,0), (0,2,0), (0,0,-12), (0,0,-4)),
+        _pal_pose(0.22, (-74,-34,-48), (-14,34,32), (-8,-14,-2), (2,4,0), (0,0,-42), (0,0,-10), (0,-0.4,0)),
+        _pal_pose(0.36, (-82,-28,-55), (-18,34,34), (-10,-12,0), (3,4,0), (0,0,-78), (0,0,-8), (0,-0.5,0)),
+        _pal_pose(0.50, (-35,-18,-24), (-16,20,16), (-4,-4,0), (0,0,0), (0,0,-25), (0,0,0)),
+        _pal_pose(0.65, (0,0,0), (0,0,0))
+    ]
+
+def _pal_back_draw():
+    return [
+        _pal_pose(0.00, (0,0,0), (0,0,0)),
+        _pal_pose(0.10, (-42,-20,-34), (-26,28,22), (-6,-8,0), (1,-2,0), (0,0,-8), (0,0,-4)),
+        _pal_pose(0.24, (-86,-24,-34), (-72,28,22), (-10,-12,-2), (3,2,0), (0,0,-20), (0,0,-12), (0,-0.4,0)),
+        _pal_pose(0.40, (-118,-12,-18), (-108,14,10), (-8,0,0), (0,0,0), (0,0,10), (0,0,8), (0,-0.2,0)),
+        _pal_pose(0.56, (-55,-30,0), (-60,45,0), (0,10,0), (0,0,0)),
+        _pal_pose(0.70, (-55,-30,0), (-60,45,0), (0,10,0))
+    ]
+
+def _pal_back_draw_combo():
+    return [
+        _pal_pose(0.00, (0,0,0), (0,0,0)),
+        _pal_pose(0.08, (-42,-20,-34), (-26,28,22), (-6,-8,0), (1,-2,0)),
+        _pal_pose(0.20, (-86,-24,-34), (-72,28,22), (-10,-12,-2), (3,2,0), (0,0,-20), (0,0,-12), (0,-0.4,0)),
+        _pal_pose(0.32, (-135,-10,-18), (-108,14,10), (-12,-8,0), (0,0,0), (0,0,10), (0,0,8), (0,-0.2,0)),
+        _pal_pose(0.40, (18,8,18), (12,14,8), (18,10,5), (8,-8,0), (0,0,112), (0,0,14), (0,0.7,-1.1), (-8,0,5), (8,0,-5)),
+        _pal_pose(0.56, (36,16,18), (20,12,8), (10,6,2), (4,-4,0), (0,0,48), (0,0,6)),
+        _pal_pose(0.74, (-20,-15,-8), (-38,30,6), (3,2,0), (0,0,0), (0,0,10), (0,0,0)),
+        _pal_pose(0.90, (-55,-30,0), (-60,45,0), (0,10,0))
+    ]
+
+def build_pal_animations(styles):
+    animations = {}
+    for style_name, style in styles.items():
+        for index, move_data in enumerate(style["combo"]):
+            frames = _pal_move_frames(move_data)
+            _pal_add_pair(animations, f"{style_name}_combo_{index}", move_data["duration"] / 20.0, frames)
+        if style.get("heavy"):
+            frames = _pal_move_frames(style["heavy"])
+            _pal_add_pair(animations, f"{style_name}_heavy", style["heavy"]["duration"] / 20.0, frames)
+        if style.get("parry"):
+            frames = _pal_move_frames(style["parry"])
+            _pal_add_pair(animations, f"{style_name}_parry", style["parry"]["duration"] / 20.0, frames)
+
+    # Direction-specific tumbling clips replace the old whole-model RenderPlayerEvent rotation.
+    dodge_specs = {
+        "dodge_forward": ("x", -1),
+        "dodge_back": ("x", 1),
+        "dodge_left": ("z", 1),
+        "dodge_right": ("z", -1)
+    }
+    for name, (axis, sign) in dodge_specs.items():
+        frames = []
+        roll = [0, 35, 145, 255, 340, 360]
+        times = [0.0, 0.06, 0.16, 0.28, 0.40, 0.50]
+        for time, angle in zip(times, roll):
+            rotation = [sign * angle, 0, 0] if axis == "x" else [0, 0, sign * angle]
+            tuck = 0 if time == 0 else 1
+            frames.append((time, {
+                "body": {"rotation": rotation, "position": [0, -0.8 * tuck, 0]},
+                "torso": {"rotation": [-12 * tuck, 0, 0]},
+                "head": {"rotation": [12 * tuck, 0, 0]},
+                "right_arm": {"rotation": [-78 * tuck, 0, -28 * tuck]},
+                "left_arm": {"rotation": [-78 * tuck, 0, 28 * tuck]},
+                "right_item": {"rotation": [0, 0, -12 * tuck]},
+                "left_item": {"rotation": [0, 0, 12 * tuck]},
+                "right_leg": {"rotation": [72 * tuck, 0, -16 * tuck]},
+                "left_leg": {"rotation": [72 * tuck, 0, 16 * tuck]}
+            }))
+        animations[name] = _pal_pack_clip(0.50, frames)
+
+    # Katana iai: grip at the left hip, stabilize the saya, draw over the shoulder,
+    # then cut across the target on the exact server hit frame (tick 6 / 0.30 s).
+    _pal_add_pair(animations, "katana_draw_combo_0", 0.70, _pal_iai_draw_combo())
+    _pal_add_pair(animations, "katana_draw_heavy", 1.10, _pal_iai_heavy())
+    _pal_add_pair(animations, "katana_draw_parry", 0.75, _pal_iai_parry())
+    _pal_add_pair(animations, "katana_draw", 0.56, [
+        _pal_pose(0.00, (0,0,0), (0,0,0)),
+        _pal_pose(0.12, (-52,-26,-40), (-20,30,26), (-6,-12,0), (2,2,0)),
+        _pal_pose(0.28, (-110,-12,-28), (-45,35,20), (-10,-4,0), (0,0,0), (0,0,-25)),
+        _pal_pose(0.42, (-62,-22,-12), (-48,34,8), (0,8,0), (0,0,0)),
+        _pal_pose(0.56, (-45,-25,0), (-50,40,0), (0,8,0))
+    ])
+    _pal_add_pair(animations, "katana_sheathe", 0.65, _pal_katana_sheathe())
+
+    # Back-carried blades have a separate extraction and return movement.
+    _pal_add_pair(animations, "longsword_draw", 0.70, _pal_back_draw())
+    _pal_add_pair(animations, "zangetsu_draw", 0.70, _pal_back_draw())
+    _pal_add_pair(animations, "longsword_draw_combo_0", 0.90, _pal_back_draw_combo())
+    _pal_add_pair(animations, "zangetsu_draw_combo_0", 0.90, _pal_back_draw_combo())
+    back_sheathe = [
+        _pal_pose(0.00, (-55,-30,0), (-60,45,0), (0,10,0)),
+        _pal_pose(0.16, (-92,-18,-20), (-72,32,18), (-8,-12,0), (2,3,0)),
+        _pal_pose(0.34, (-125,-8,-34), (-95,18,26), (-12,-10,0), (3,2,0), (0,0,-12)),
+        _pal_pose(0.52, (-70,-22,-24), (-55,35,18), (-4,-4,0), (0,0,0)),
+        _pal_pose(0.70, (0,0,0), (0,0,0))
+    ]
+    _pal_add_pair(animations, "longsword_sheathe", 0.70, back_sheathe)
+    _pal_add_pair(animations, "zangetsu_sheathe", 0.70, back_sheathe)
+
+    return {"format_version": "1.8.0", "animations": animations}
+
 LANG={
  "ru_ru":{
    "katana":"Катана","shortsword":"Короткий меч","longsword":"Длинный меч (двуручный)","zangetsu":"Зангецу","rapier":"Рапира","twinblades":"Парные клинки",
@@ -292,7 +538,9 @@ if __name__=="__main__":
         out(f"assets/bladecraft/models/item/{n}.json",{"gui_light":"front","textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":els,"display":display(n,els)})
     for n,fn in EXTRA_MODELS.items():
         out(f"assets/bladecraft/models/item/{n}.json",{"textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":fn()})
-    out("bladecraft/moves.json",build_moves())
+    moves = build_moves()
+    out("bladecraft/moves.json", moves)
+    out("assets/bladecraft/player_animations/combat_moves.json", build_pal_animations(moves))
     for lang,L in LANG.items():
         d={f"item.bladecraft.{n}":L[n] for n in SWORDS}
         d["item.bladecraft.steel"] = L["steel"]

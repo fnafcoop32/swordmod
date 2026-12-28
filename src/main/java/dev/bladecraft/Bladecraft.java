@@ -25,6 +25,7 @@ public class Bladecraft {
     public static final DeferredItem<StyleSwordItem> KATANA = sword("katana", 3, -2.0f, false, false);
     public static final DeferredItem<StyleSwordItem> SHORTSWORD = sword("shortsword", 2, -1.8f, false, false);
     public static final DeferredItem<StyleSwordItem> LONGSWORD = sword("longsword", 5, -3.0f, true, false);
+    public static final DeferredItem<StyleSwordItem> ZANGETSU = sword("zangetsu", 7, -3.2f, true, false);
     public static final DeferredItem<StyleSwordItem> RAPIER = sword("rapier", 2, -1.6f, false, false);
     public static final DeferredItem<StyleSwordItem> TWINBLADES = sword("twinblades", 1, -1.0f, false, true);
     public static final DeferredItem<Item> STEEL = ITEMS.register("steel", () -> new Item(new Item.Properties()));
@@ -63,6 +64,7 @@ public class Bladecraft {
                     out.accept(KATANA.get());
                     out.accept(SHORTSWORD.get());
                     out.accept(LONGSWORD.get());
+                    out.accept(ZANGETSU.get());
                     out.accept(RAPIER.get());
                     out.accept(TWINBLADES.get());
                     out.accept(STEEL.get());
