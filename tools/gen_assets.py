@@ -971,7 +971,7 @@ LANG={
    "katana_rune":"Руна среза из ножен","shortsword_rune":"Руна встречного шага",
    "longsword_rune":"Руна восходящего среза","zangetsu_rune":"Руна рубящего шага",
    "rapier_rune":"Руна точного выпада","twinblades_rune":"Руна перекрёстного среза",
-   "tab":"Bladecraft: клинки","heavy":"Сильная атака","dodge":"Уклонение","grip":"Сменить хват","grip_two":"Двуручный хват","grip_one":"Одноручный хват","cat":"Bladecraft",
+   "tab":"Bladecraft: клинки","heavy":"Сильная атака","dodge":"Уклонение","grip":"Сменить хват","grip_two":"Двуручный хват","grip_one":"Одноручный хват","grip_offhand":"Освободите вторую руку для двуручного хвата","cat":"Bladecraft",
    "swing":"Взмах клинка","hit":"Удар клинком","parry":"Парирование","dodgeS":"Уклонение",
    "draw":"Клинок достают","sheathe":"Клинок убирают"
  },
@@ -985,7 +985,7 @@ LANG={
    "katana_rune":"Sheathed Draw Rune","shortsword_rune":"Counterstep Rune",
    "longsword_rune":"Rising Cut Rune","zangetsu_rune":"Weighted Cut Rune",
    "rapier_rune":"Precise Lunge Rune","twinblades_rune":"Cross Cut Rune",
-   "tab":"Bladecraft","heavy":"Heavy attack","dodge":"Dodge","grip":"Switch weapon grip","grip_two":"Two-handed grip","grip_one":"One-handed grip","cat":"Bladecraft",
+   "tab":"Bladecraft","heavy":"Heavy attack","dodge":"Dodge","grip":"Switch weapon grip","grip_two":"Two-handed grip","grip_one":"One-handed grip","grip_offhand":"Empty your offhand to use a two-handed grip","cat":"Bladecraft",
    "swing":"Blade swings","hit":"Blade hits","parry":"Parry","dodgeS":"Dodge",
    "draw":"Blade drawn","sheathe":"Blade sheathed"
 }}
@@ -1054,7 +1054,7 @@ if __name__=="__main__":
         d["item.bladecraft.steel"] = L["steel"]
         d.update({"item.bladecraft.ground_slam_rune":L["ground_slam"],"item.bladecraft.dash_strike_rune":L["dash_strike"],
           **{f"item.bladecraft.{n}_rune":L[f"{n}_rune"] for n in ("katana","shortsword","longsword","zangetsu","rapier","twinblades")}, "block.bladecraft.runic_forge":L["forge"],
-          "itemGroup.bladecraft":L["tab"],"bladecraft.forge.weapon":L["forge_weapon"],"bladecraft.forge.rune":L["forge_rune"],"bladecraft.forge.result":L["forge_result"],"bladecraft.forge.ready":L["forge_ready"],"bladecraft.forge.mismatch":L["forge_mismatch"],"bladecraft.forge.waiting":L["forge_waiting"],"bladecraft.forge.instructions":L["forge_instructions"],"key.bladecraft.heavy":L["heavy"],"key.bladecraft.dodge":L["dodge"],"key.bladecraft.ability":L["ability"],"key.bladecraft.ability_second":L["ability_second"],"key.bladecraft.grip":L["grip"],"bladecraft.grip.two_handed":L["grip_two"],"bladecraft.grip.one_handed":L["grip_one"],"key.categories.bladecraft":L["cat"],
+          "itemGroup.bladecraft":L["tab"],"bladecraft.forge.weapon":L["forge_weapon"],"bladecraft.forge.rune":L["forge_rune"],"bladecraft.forge.result":L["forge_result"],"bladecraft.forge.ready":L["forge_ready"],"bladecraft.forge.mismatch":L["forge_mismatch"],"bladecraft.forge.waiting":L["forge_waiting"],"bladecraft.forge.instructions":L["forge_instructions"],"key.bladecraft.heavy":L["heavy"],"key.bladecraft.dodge":L["dodge"],"key.bladecraft.ability":L["ability"],"key.bladecraft.ability_second":L["ability_second"],"key.bladecraft.grip":L["grip"],"bladecraft.grip.two_handed":L["grip_two"],"bladecraft.grip.one_handed":L["grip_one"],"bladecraft.grip.offhand_required":L["grip_offhand"],"key.categories.bladecraft":L["cat"],
           "subtitles.bladecraft.swing":L["swing"],"subtitles.bladecraft.hit":L["hit"],"subtitles.bladecraft.parry":L["parry"],
           "subtitles.bladecraft.dodge":L["dodgeS"],"subtitles.bladecraft.draw":L["draw"],"subtitles.bladecraft.sheathe":L["sheathe"]})
         out(f"assets/bladecraft/lang/{lang}.json",d)

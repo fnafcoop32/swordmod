@@ -47,13 +47,19 @@ public final class FirstPerson {
                 event.setCanceled(true); // парный клинок уже отрисован вручную
                 return;
             }
+            PoseStack support = event.getPoseStack();
+            float supportSide = player.getMainArm() == HumanoidArm.RIGHT ? -1f : 1f;
             if (item.isTwoHanded(player.getMainHandItem())) {
-                // Пустая рука подтягивается к рукояти для двуручного хвата.
-                PoseStack support = event.getPoseStack();
-                float supportSide = player.getMainArm() == HumanoidArm.RIGHT ? -1f : 1f;
+                // Пустая рука перехватывает рукоять при двуручном хвате.
                 support.translate(supportSide * 0.20f, -0.13f, -0.20f);
                 support.mulPose(Axis.XP.rotationDegrees(-22f));
                 support.mulPose(Axis.YP.rotationDegrees(supportSide * 18f));
+            } else if (item.styleId().equals("katana")) {
+                // В одноручной стойке катаны левая рука придерживает сая у бедра.
+                support.translate(supportSide * 0.17f, -0.10f, 0.12f);
+                support.mulPose(Axis.XP.rotationDegrees(-24f));
+                support.mulPose(Axis.YP.rotationDegrees(supportSide * 18f));
+                support.mulPose(Axis.ZP.rotationDegrees(supportSide * 12f));
             }
             return;
         }

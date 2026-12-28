@@ -100,6 +100,10 @@ public final class ServerCombat {
         int tick = now(player);
         if (tick < READY_AT.getOrDefault(id, 0)) return;
         boolean twoHanded = !item.isTwoHanded(stack);
+        if (twoHanded && !player.getOffhandItem().isEmpty()) {
+            player.displayClientMessage(Component.translatable("bladecraft.grip.offhand_required"), true);
+            return;
+        }
         item.setTwoHanded(stack, twoHanded);
         READY_AT.put(id, tick + 5);
         player.displayClientMessage(Component.translatable(twoHanded
