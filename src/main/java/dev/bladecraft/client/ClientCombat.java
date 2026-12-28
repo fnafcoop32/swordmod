@@ -31,13 +31,21 @@ import org.joml.Quaternionf;
 @EventBusSubscriber(modid = Bladecraft.ID, value = Dist.CLIENT)
 public final class ClientCombat {
     public static final int DRAW_TIME = 70;
+    private static final int DASH_ABILITY = -3;
+    private static final int SLAM_ABILITY = -4;
 
     public static final class Swing {
         public final Styles.Style style;
         public final Styles.Move move;
         public final int index;
         private int age, stop;
-        Swing(Styles.Style style, int index) { this.style = style; this.index = index; this.move = style.move(index); }
+        Swing(Styles.Style style, int index) { this(style, index, style.move(index)); }
+        Swing(Styles.Style style, int index, Styles.Move move) {
+            this.style = style; this.index = index; this.move = move;
+        }
+        static Swing ability(Styles.Style style, boolean slam) {
+            return new Swing(style, slam ? SLAM_ABILITY : DASH_ABILITY, abilityMove(slam));
+        }
         public int age() { return age; }
         /** Время анимации в тиках; во время хитстопа замирает. */
         public float time(float partial) { return Math.min(age + (stop > 0 ? 0 : partial), move.duration()); }
@@ -47,6 +55,45 @@ public final class ClientCombat {
         public final float dx, dz;
         public int age;
         Dodge(float dx, float dz) { this.dx = dx; this.dz = dz; }
+    }
+
+    /** Отдельные тайминги способностей: рывок и тяжёлый замах не маскируются обычным комбо. */
+    private static Styles.Move abilityMove(boolean slam) {
+        if (!slam) {
+            List<Styles.Pose> third = List.of(
+                    new Styles.Pose(0, new float[] {-68, -16, -12}, new float[] {-58, 20, 8}, 0, 0, 0),
+                    new Styles.Pose(1.5f, new float[] {-118, -24, -23}, new float[] {-92, 22, 14}, -8, 0, 0),
+                    new Styles.Pose(3.5f, new float[] {-28, 12, -9}, new float[] {-42, 18, 7}, 12, 0, 0),
+                    new Styles.Pose(10, new float[] {-68, -16, -12}, new float[] {-58, 20, 8}, 0, 0, 0));
+            List<Styles.Frame> first = List.of(
+                    new Styles.Frame(0, new float[] {0, 0, 0, 0, 0, 0}),
+                    new Styles.Frame(1.5f, new float[] {-0.18f, 0.12f, -0.15f, -42, 8, -8}),
+                    new Styles.Frame(3.5f, new float[] {0.14f, 0.04f, -0.78f, -95, 5, 0}),
+                    new Styles.Frame(10, new float[] {0, 0, 0, 0, 0, 0}));
+            return new Styles.Move(10, 3, 8, 1.0f, 3.5f, 360, 0, 0.5f,
+                    new Styles.Trail("thrust", 0, -5, 5, 0.12f, 1.15f, 0, 0.12f, 4.2f),
+                    third, first, false, false, 0, false);
+        }
+
+        List<Styles.Pose> third = List.of(
+                new Styles.Pose(0, new float[] {-65, -14, -12}, new float[] {-65, 14, 12}, 0, 0, 0),
+                // Оба плеча уходят назад, меч оказывается за спиной перед мощным ударом.
+                new Styles.Pose(4, new float[] {-150, -30, -38}, new float[] {-145, 30, 38}, -18, 0, 0),
+                new Styles.Pose(7, new float[] {-168, -25, -35}, new float[] {-157, 25, 35}, -22, 0, 0),
+                // Резкий провал рук вниз и наклон корпуса в момент контакта.
+                new Styles.Pose(11, new float[] {18, -5, -10}, new float[] {16, 5, 10}, 18, 0, 0),
+                new Styles.Pose(15, new float[] {42, -4, -7}, new float[] {34, 4, 7}, 9, 0, 0),
+                new Styles.Pose(21, new float[] {-65, -14, -12}, new float[] {-65, 14, 12}, 0, 0, 0));
+        List<Styles.Frame> first = List.of(
+                new Styles.Frame(0, new float[] {0, 0, 0, 0, 0, 0}),
+                new Styles.Frame(4, new float[] {-0.24f, 0.28f, 0.18f, -148, 18, -28}),
+                new Styles.Frame(7, new float[] {-0.42f, 0.42f, 0.25f, -174, 8, -20}),
+                new Styles.Frame(11, new float[] {0.18f, -0.05f, -0.90f, 45, -8, 2}),
+                new Styles.Frame(15, new float[] {0.15f, -0.15f, -0.50f, 65, -10, 5}),
+                new Styles.Frame(21, new float[] {0, 0, 0, 0, 0, 0}));
+        return new Styles.Move(21, 11, 18, 1.0f, 3.1f, 360, 0, 1.1f,
+                new Styles.Trail("slash", 0, -105, 105, 0.45f, 1.55f, 0, 0.18f, 0),
+                third, first, true, false, 0, false);
     }
 
     private static final Map<UUID, Swing> SWINGS = new HashMap<>();
@@ -89,6 +136,14 @@ public final class ClientCombat {
     public static void remoteDodge(int entityId, float dx, float dz) {
         var level = Minecraft.getInstance().level;
         if (level != null && level.getEntity(entityId) instanceof Player p) DODGES.put(p.getUUID(), new Dodge(dx, dz));
+    }
+
+    public static void remoteAbility(int entityId, int kind) {
+        var level = Minecraft.getInstance().level;
+        if (level == null || (kind != 0 && kind != 1)
+                || !(level.getEntity(entityId) instanceof Player player)
+                || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
+        SWINGS.put(player.getUUID(), Swing.ability(item.style(), kind == 1));
     }
 
     public static void confirmHit(int kind) {
@@ -148,7 +203,13 @@ public final class ClientCombat {
             if (p == null || !(p.getMainHandItem().getItem() instanceof StyleSwordItem item) || item.style() != s.style) return true;
             if (s.stop > 0) { s.stop--; return false; }
             s.age++;
-            if (p == player && s.index != -2 && s.age == Math.max(1, s.move.hit() - 1)) lunge(player, s.move.lunge());
+            if (p == player && s.index == DASH_ABILITY && s.age == 1) fovKick = 8.5f;
+            if (p == player && s.index == SLAM_ABILITY && s.age == 10) {
+                shake = 7.0f;
+                fovKick = 4.5f;
+            }
+            if (p == player && s.index >= -1 && s.age == Math.max(1, s.move.hit() - 1))
+                lunge(player, s.move.lunge());
             return s.age >= s.move.duration();
         });
         DODGES.entrySet().removeIf(e -> {

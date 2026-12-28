@@ -71,6 +71,13 @@ def extra(name, rng):
     k = rng.uniform(.95, 1.05)
     if name == "parry":  return mix((thud(rng, .12, 400), .5, 0), (ring(rng, .7, 1750*k, 9), 1, 0), (ring(rng, .5, 2900*k, 14), .6, 0), (whoosh(rng, .1, 3000, 7000), .5, 0))
     if name == "dodge":  return mix((whoosh(rng, .3, 250*k, 1400*k, .35, 1.3), 1, 0), (whoosh(rng, .22, 800, 2400, .4, 1.5), .35, .03))
+    if name == "dash_strike": return mix((whoosh(rng, .28, 700*k, 6200*k, .43, 2.8), 1, 0),
+        (whoosh(rng, .19, 1800*k, 6800*k, .55, 3.2), .55, .045),
+        (ring(rng, .22, 2450*k, 18), .22, .09))
+    if name == "ground_slam": return mix((thud(rng, .65, 72*k), 1, 0),
+        (thud(rng, .3, 115*k), .68, .035),
+        (whoosh(rng, .48, 90*k, 1250*k, .5, 1.4), .75, .02),
+        (ring(rng, .75, 390*k, 4.5), .45, .08))
     if name == "draw_katana":     return mix((whoosh(rng, .38, 1800, 7000, .75, 3), 1, 0), (ring(rng, .8, 2700*k, 4.5), .45, .12))
     if name == "sheathe_katana":  return mix((whoosh(rng, .3, 6500, 1800, .3, 3), .8, 0), (ring(rng, .2, 1900*k, 25), .5, .3), (thud(rng, .08, 500), .6, .31))
     if name == "draw_longsword":  return mix((whoosh(rng, .5, 700, 2600, .7, 2), 1, 0), (ring(rng, .9, 640*k, 4), .4, .3))
@@ -89,7 +96,7 @@ if __name__ == "__main__":
                 if v == 0: demo += [data, np.zeros(SR // 2)]
             events[f"{style}_{kind}"] = {"subtitle": "subtitles.bladecraft." + ("hit" if "hit" in kind else "swing"), "sounds": names}
         demo.append(np.zeros(SR))
-    for name in ("parry", "dodge", "draw_katana", "sheathe_katana", "draw_longsword", "sheathe_longsword"):
+    for name in ("parry", "dodge", "dash_strike", "ground_slam", "draw_katana", "sheathe_katana", "draw_longsword", "sheathe_longsword"):
         names = []
         for v in range(1 if name.startswith(("draw", "sheathe")) else 3):
             data = extra(name, rng); fn = f"{name}_{v}"

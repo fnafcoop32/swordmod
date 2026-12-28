@@ -28,7 +28,7 @@ public class Bladecraft {
     public static final DeferredItem<StyleSwordItem> RAPIER = sword("rapier", 2, -1.6f, false, false);
     public static final DeferredItem<StyleSwordItem> TWINBLADES = sword("twinblades", 1, -1.0f, false, true);
     public static final DeferredItem<Item> STEEL = ITEMS.register("steel", () -> new Item(new Item.Properties()));
-    public static final DeferredItem<Item> GROUND_SLAM = ITEMS.register("ground_slam_rune", () -> new Item(new Item.Properties()));
+    public static final DeferredItem<Item> GROUND_SLAM = ITEMS.register("ground_slam_rune", () -> new Item(new Item.Properties().stacksTo(1)));
     public static final DeferredItem<Item> DASH_STRIKE = ITEMS.register("dash_strike_rune", () -> new Item(new Item.Properties().stacksTo(1)));
     public static final DeferredItem<Item> KATANA_RUNE = ITEMS.register("katana_rune", () -> new Item(new Item.Properties().stacksTo(1)));
     public static final DeferredItem<Item> SHORTSWORD_RUNE = ITEMS.register("shortsword_rune", () -> new Item(new Item.Properties().stacksTo(1)));

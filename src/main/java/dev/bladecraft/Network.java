@@ -59,6 +59,14 @@ public final class Network {
         public Type<Ability> type() { return TYPE; }
     }
 
+    /** Сервер -> наблюдатели: запустил способность (0 — рывок, 1 — удар по земле). */
+    public record AbilityFx(int entity, int kind) implements CustomPacketPayload {
+        public static final Type<AbilityFx> TYPE = payload("ability_fx");
+        static final StreamCodec<ByteBuf, AbilityFx> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, AbilityFx::entity, ByteBufCodecs.VAR_INT, AbilityFx::kind, AbilityFx::new);
+        public Type<AbilityFx> type() { return TYPE; }
+    }
+
     /** Сервер -> игрок: точное значение выносливости. */
     public record StaminaSync(float base, long regenAt) implements CustomPacketPayload {
         public static final Type<StaminaSync> TYPE = payload("stamina");
@@ -84,6 +92,7 @@ public final class Network {
         r.playToClient(Swing.TYPE, Swing.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.remoteSwing(p.entity(), p.move())));
         r.playToClient(DodgeFx.TYPE, DodgeFx.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.remoteDodge(p.entity(), p.dx(), p.dz())));
         r.playToClient(Hit.TYPE, Hit.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.confirmHit(p.kind())));
+        r.playToClient(AbilityFx.TYPE, AbilityFx.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.remoteAbility(p.entity(), p.kind())));
         r.playToClient(StaminaSync.TYPE, StaminaSync.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.STAMINA.set(p.base(), p.regenAt())));
     }
 }

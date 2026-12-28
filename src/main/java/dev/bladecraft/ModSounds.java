@@ -16,7 +16,7 @@ public final class ModSounds {
     static {
         for (String style : new String[] {"katana", "shortsword", "longsword", "rapier", "twinblades"})
             for (String kind : new String[] {"swing", "heavy", "hit", "heavy_hit"}) reg(style + "_" + kind);
-        for (String extra : new String[] {"parry", "dodge", "draw_katana", "sheathe_katana", "draw_longsword", "sheathe_longsword"}) reg(extra);
+        for (String extra : new String[] {"parry", "dodge", "dash_strike", "ground_slam", "draw_katana", "sheathe_katana", "draw_longsword", "sheathe_longsword"}) reg(extra);
     }
     private static void reg(String name) {
         ALL.put(name, SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Bladecraft.ID, name))));

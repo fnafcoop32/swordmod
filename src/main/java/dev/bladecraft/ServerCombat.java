@@ -2,6 +2,7 @@ package dev.bladecraft;
 
 import java.util.*;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -20,7 +21,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -35,7 +38,25 @@ public final class ServerCombat {
     private static final float RIPOSTE_BONUS = 1.6f;
 
     private record Pending(ServerPlayer player, StyleSwordItem item, int move, int due) {}
+    private record PendingSlam(ServerPlayer player, int impactAt) {}
+    private static final class DashState {
+        final ServerPlayer player;
+        final Vec3 direction;
+        final Set<UUID> damaged = new HashSet<>();
+        Vec3 previous;
+        int ticks;
+        DashState(ServerPlayer player, Vec3 direction, int ticks) {
+            this.player = player; this.direction = direction; this.previous = player.position(); this.ticks = ticks;
+        }
+    }
+    private static final DustParticleOptions RIFT_RED =
+            new DustParticleOptions(new Vector3f(0.90f, 0.035f, 0.12f), 1.25f);
+    private static final DustParticleOptions RIFT_DARK =
+            new DustParticleOptions(new Vector3f(0.28f, 0.015f, 0.055f), 1.0f);
     private static final List<Pending> PENDING = new ArrayList<>();
+    private static final Map<UUID, DashState> DASHES = new HashMap<>();
+    private static final Map<UUID, PendingSlam> SLAMS = new HashMap<>();
+    private static final Map<UUID, Integer> ABILITY_READY = new HashMap<>();
     private static final Map<UUID, Integer> READY_AT = new HashMap<>(), PARRY_READY = new HashMap<>(),
             PARRY_UNTIL = new HashMap<>(), DODGE_UNTIL = new HashMap<>(), DODGE_READY = new HashMap<>(), RIPOSTE_UNTIL = new HashMap<>();
     private static final Map<UUID, Stamina.State> STAMINA = new HashMap<>();
@@ -54,36 +75,159 @@ public final class ServerCombat {
     }
 
     static void ability(ServerPlayer player, int slot) {
-        if (!(player.getMainHandItem().getItem() instanceof StyleSwordItem item) || slot < 0 || slot > 1) return;
+        if (!(player.getMainHandItem().getItem() instanceof StyleSwordItem item)
+                || slot < 0 || slot > 1 || player.isSpectator() || !player.isAlive()) return;
+
+        UUID id = player.getUUID();
+        int tick = now(player);
+        if (tick < ABILITY_READY.getOrDefault(id, 0)) return;
         String ability = item.ability(player.getMainHandItem(), slot);
-        if (ability.equals(StyleSwordItem.GROUND_SLAM)) {
-            if (!item.isTwoHanded()) return;
-            attack(player, -1);
-            for (LivingEntity target : player.level().getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(3.2)))
-                if (target != player) target.hurt(player.damageSources().playerAttack(player), 5.0f);
-        } else if (ability.equals(StyleSwordItem.DASH_STRIKE)) {
-            // Клинковая руна у каждого одноручного стиля даёт собственный по темпу рывок.
-            if (item.isTwoHanded()) return;
-            float speed = switch (item.styleId()) {
-                case "rapier" -> 1.75f;
-                case "shortsword" -> 1.25f;
-                case "twinblades" -> 1.55f;
-                default -> 1.45f;
+
+        if (ability.equals(StyleSwordItem.DASH_STRIKE) && !item.isTwoHanded()) {
+            if (player.isPassenger() || player.isFallFlying()) return;
+            Vec3 direction = Vec3.directionFromRotation(0, player.getYRot()).normalize();
+            Vec3 old = player.getDeltaMovement();
+            double speed = switch (item.styleId()) {
+                case "rapier" -> 1.85;
+                case "shortsword" -> 1.45;
+                case "twinblades" -> 1.65;
+                default -> 1.72;
             };
-            float damage = switch (item.styleId()) {
-                case "rapier" -> 3.2f;
-                case "shortsword" -> 3.0f;
-                case "twinblades" -> 3.6f;
-                default -> 4.0f;
-            };
-            Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
-            player.setDeltaMovement(look.x * speed, 0.10, look.z * speed);
+            player.setDeltaMovement(direction.x * speed, Math.max(0.06, old.y), direction.z * speed);
             player.hasImpulse = true;
-            double reach = item.styleId().equals("rapier") ? 3.4 : 3.0;
-            for (LivingEntity target : player.level().getEntitiesOfClass(LivingEntity.class,
-                    player.getBoundingBox().expandTowards(look.scale(reach)).inflate(0.9))) {
-                if (target != player) target.hurt(player.damageSources().playerAttack(player), damage);
+            player.hurtMarked = true;
+            DASHES.put(id, new DashState(player, direction, 6));
+            ABILITY_READY.put(id, tick + 32);
+            player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
+                    ModSounds.get("dash_strike"), SoundSource.PLAYERS, 1.15f,
+                    0.94f + player.getRandom().nextFloat() * 0.12f);
+            broadcastAbility(player, 0);
+            return;
+        }
+
+        if (ability.equals(StyleSwordItem.GROUND_SLAM) && item.isTwoHanded()) {
+            if (!player.onGround() || player.isPassenger() || player.isInWater() || player.isFallFlying()) return;
+            SLAMS.put(id, new PendingSlam(player, tick + 10));
+            ABILITY_READY.put(id, tick + 58);
+            player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
+                    ModSounds.get("longsword_heavy"), SoundSource.PLAYERS, 0.78f,
+                    0.92f + player.getRandom().nextFloat() * 0.08f);
+            broadcastAbility(player, 1);
+        }
+    }
+
+    private static void broadcastAbility(ServerPlayer player, int kind) {
+        Network.AbilityFx fx = new Network.AbilityFx(player.getId(), kind);
+        PacketDistributor.sendToPlayersTrackingEntity(player, fx);
+        PacketDistributor.sendToPlayer(player, fx);
+    }
+
+    /** Проверяет фактическую траекторию рывка, а не только область перед игроком в момент нажатия. */
+    private static void processAbilities(int tick) {
+        Iterator<Map.Entry<UUID, DashState>> dashes = DASHES.entrySet().iterator();
+        while (dashes.hasNext()) {
+            DashState dash = dashes.next().getValue();
+            ServerPlayer player = dash.player;
+            if (!player.isAlive() || player.hasDisconnected()) { dashes.remove(); continue; }
+
+            Vec3 current = player.position();
+            Vec3 previous = dash.previous;
+            if (current.distanceToSqr(previous) > 0.0025) {
+                dashTrail(player.serverLevel(), previous, current);
+                dashDamage(dash, previous, current);
             }
+            dash.previous = current;
+            if (--dash.ticks <= 0) dashes.remove();
+        }
+
+        Iterator<Map.Entry<UUID, PendingSlam>> slams = SLAMS.entrySet().iterator();
+        while (slams.hasNext()) {
+            PendingSlam slam = slams.next().getValue();
+            if (tick < slam.impactAt()) continue;
+            slams.remove();
+            ServerPlayer player = slam.player();
+            if (player.isAlive() && !player.hasDisconnected()) groundSlam(player);
+        }
+    }
+
+    private static void dashTrail(ServerLevel level, Vec3 from, Vec3 to) {
+        Vec3 delta = to.subtract(from);
+        for (int i = 0; i < 5; i++) {
+            Vec3 point = from.add(delta.scale((i + 0.5) / 5.0)).add(0, 0.72, 0);
+            level.sendParticles(RIFT_RED, point.x, point.y, point.z, 3, 0.10, 0.14, 0.10, 0.035);
+            level.sendParticles(RIFT_DARK, point.x, point.y - 0.12, point.z, 2, 0.12, 0.08, 0.12, 0.015);
+            if ((i & 1) == 0) level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
+                    point.x, point.y, point.z, 2, 0.16, 0.18, 0.16, 0.06);
+        }
+    }
+
+    private static void dashDamage(DashState dash, Vec3 from, Vec3 to) {
+        ServerPlayer player = dash.player;
+        ServerLevel level = player.serverLevel();
+        Vec3 path = to.subtract(from);
+        double lengthSqr = Math.max(1.0e-5, path.lengthSqr());
+        AABB sweep = new AABB(from, to).inflate(1.35);
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, sweep)) {
+            if (target == player || !target.isAlive() || target instanceof ArmorStand || dash.damaged.contains(target.getUUID())) continue;
+            if (target instanceof Player other && !player.canHarmPlayer(other)) continue;
+            if (target instanceof OwnableEntity pet && player.getUUID().equals(pet.getOwnerUUID())) continue;
+
+            Vec3 center = target.position().add(0, target.getBbHeight() * 0.5, 0);
+            double along = Math.clamp(center.subtract(from).dot(path) / lengthSqr, 0.0, 1.0);
+            Vec3 nearest = from.add(path.scale(along));
+            double radius = 1.15 + target.getBbWidth() * 0.45;
+            if (nearest.distanceToSqr(center) > radius * radius) continue;
+
+            dash.damaged.add(target.getUUID());
+            target.invulnerableTime = 0;
+            if (!target.hurt(player.damageSources().playerAttack(player), 6.0f)) continue;
+            target.knockback(0.72, -dash.direction.x, -dash.direction.z);
+            double y = target.getY() + target.getBbHeight() * 0.55;
+            level.sendParticles(RIFT_RED, target.getX(), y, target.getZ(), 18, 0.24, 0.28, 0.24, 0.045);
+            level.sendParticles(ParticleTypes.CRIT, target.getX(), y, target.getZ(), 12, 0.18, 0.24, 0.18, 0.45);
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, target.getX(), y, target.getZ(), 8, 0.16, 0.22, 0.16, 0.08);
+        }
+    }
+
+    /** Финальная ударная волна двуручного клинка. */
+    private static void groundSlam(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        double x = player.getX(), y = player.getY() + 0.08, z = player.getZ();
+        level.playSound(null, x, y, z, ModSounds.get("ground_slam"), SoundSource.PLAYERS, 1.35f,
+                0.94f + level.random.nextFloat() * 0.12f);
+        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, x, y + 0.05, z, 1, 0, 0, 0, 0);
+        level.sendParticles(ParticleTypes.CRIT, x, y + 0.45, z, 42, 1.15, 0.35, 1.15, 0.32);
+        level.sendParticles(RIFT_RED, x, y + 0.08, z, 26, 0.75, 0.08, 0.75, 0.10);
+        level.sendParticles(RIFT_DARK, x, y + 0.06, z, 18, 0.9, 0.05, 0.9, 0.035);
+
+        // Два расширяющихся кольца алой энергии по поверхности.
+        for (int i = 0; i < 40; i++) {
+            double angle = Math.PI * 2.0 * i / 40.0;
+            double radius = (i % 2 == 0) ? 2.65 : 1.72;
+            double px = x + Math.cos(angle) * radius;
+            double pz = z + Math.sin(angle) * radius;
+            level.sendParticles(RIFT_RED, px, y + 0.05, pz, 3, 0.05, 0.04, 0.05, 0.025);
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, px, y + 0.12, pz, 1, 0.06, 0.18, 0.06, 0.04);
+        }
+
+        AABB area = player.getBoundingBox().inflate(3.05, 1.8, 3.05);
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area)) {
+            if (target == player || !target.isAlive() || target instanceof ArmorStand) continue;
+            if (target instanceof Player other && !player.canHarmPlayer(other)) continue;
+            if (target instanceof OwnableEntity pet && player.getUUID().equals(pet.getOwnerUUID())) continue;
+            Vec3 offset = target.position().subtract(player.position());
+            if (offset.multiply(1, 0, 1).lengthSqr() > 9.0
+                    || Math.abs(target.getY() + target.getBbHeight() * 0.5 - player.getY()) > 2.0) continue;
+
+            target.invulnerableTime = 0;
+            if (!target.hurt(player.damageSources().playerAttack(player), 8.0f)) continue;
+            Vec3 away = offset.multiply(1, 0, 1).normalize();
+            if (away.lengthSqr() < 1.0e-4) away = new Vec3(0, 0, 1);
+            target.knockback(1.05, -away.x, -away.z);
+            target.setDeltaMovement(target.getDeltaMovement().add(0, 0.28, 0));
+            double hitY = target.getY() + target.getBbHeight() * 0.55;
+            level.sendParticles(RIFT_RED, target.getX(), hitY, target.getZ(), 22, 0.25, 0.30, 0.25, 0.05);
+            level.sendParticles(ParticleTypes.CRIT, target.getX(), hitY, target.getZ(), 16, 0.18, 0.22, 0.18, 0.4);
         }
     }
 
@@ -154,6 +298,9 @@ public final class ServerCombat {
         PENDING.clear();
         for (var m : List.of(READY_AT, PARRY_READY, PARRY_UNTIL, DODGE_UNTIL, DODGE_READY, RIPOSTE_UNTIL)) m.clear();
         STAMINA.clear();
+        DASHES.clear();
+        SLAMS.clear();
+        ABILITY_READY.clear();
     }
 
     @SubscribeEvent
@@ -165,6 +312,7 @@ public final class ServerCombat {
             if (p.due <= now) { due.add(p); it.remove(); }
         }
         due.forEach(ServerCombat::strike);
+        processAbilities(now);
     }
 
     private static void strike(Pending p) {
