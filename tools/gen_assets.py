@@ -74,21 +74,23 @@ def longsword():   # двуручный
     for y,w,h in ((26,2.7,1.5),(27.5,2.1,1.5),(29,1.4,1.4),(30.4,0.65,1.1)): e.append(sym(w,0.65,y,y+h,"steel"))
     return e
 def zangetsu():
-    # Exact first user reference: the full silhouette and pixel shading live in
-    # a transparent 64x512 texture. The thin cuboid gives it real blade thickness.
-    # UVs cover the entire non-square atlas using Minecraft's normalized 0..16 range.
+    # Exact first user reference on both broad faces. Each of the six faces
+    # gets its own correctly proportioned texture region instead of stretching
+    # a 64x512 sword atlas over the narrow 1.4px edge faces.
     front = {"uv":[0,0,16,16],"texture":"#p"}
+    back = {"uv":[0,0,16,16],"rotation":180,"texture":"#p"}
+    edge = {"uv":[0,0,16,16]}
+    cap = {"uv":[0,0,16,16]}
     return [{
         "from":[5.2,-13.5,7.3],
         "to":[10.8,31.5,8.7],
         "faces":{
             "north":dict(front),
-            "south":dict(front),
-            # Keep the bright cutting edge on one side and the dark spine on the other.
-            "east":{"uv":[15,0,16,16],"texture":"#p"},
-            "west":{"uv":[0,0,1,16],"texture":"#p"},
-            "up":{"uv":[0,0,16,1],"texture":"#p"},
-            "down":{"uv":[0,15,16,16],"texture":"#p"}
+            "south":dict(back),
+            "east":dict(edge, texture="#side_right"),
+            "west":dict(edge, texture="#side_left"),
+            "up":dict(cap, texture="#cap_top"),
+            "down":dict(cap, texture="#cap_bottom")
         }
     }]
 
@@ -837,14 +839,33 @@ if __name__=="__main__":
         ztex = reference.convert("RGBA")
     if ztex.size != (64, 512):
         raise ValueError(f"Zangetsu reference texture must be 64x512, got {ztex.size}")
-    ztex.save(os.path.join(ROOT, "assets/bladecraft/textures/item/zangetsu.png"))
+    item_textures = os.path.join(ROOT, "assets/bladecraft", "textures", "item")
+    ztex.save(os.path.join(item_textures, "zangetsu.png"))
+
+    # Dedicated edge strips: 16x512 matches the 1.4x45 side-face aspect ratio.
+    # These are sampled from the actual left/right borders of the user reference,
+    # retaining the dark spine on one side and the silver edge on the other.
+    ztex.crop((0, 0, 16, 512)).save(os.path.join(item_textures, "zangetsu_side_left.png"))
+    ztex.crop((48, 0, 64, 512)).save(os.path.join(item_textures, "zangetsu_side_right.png"))
+
+    # 64x16 strips match the 5.6x1.4 end-cap faces without squeezing the full atlas.
+    ztex.crop((0, 0, 64, 16)).save(os.path.join(item_textures, "zangetsu_cap_top.png"))
+    ztex.crop((0, 496, 64, 512)).save(os.path.join(item_textures, "zangetsu_cap_bottom.png"))
 
 
     for n,fn in SWORDS.items():
         els=fn()
         assert all(-16<=c<=32 for e in els for c in e["from"]+e["to"]),n
         texture="bladecraft:item/zangetsu" if n=="zangetsu" else "bladecraft:item/palette"
-        model={"gui_light":"front","textures":{"p":texture,"particle":texture},"elements":els,"display":display(n,els)}
+        textures={"p":texture,"particle":texture}
+        if n=="zangetsu":
+            textures.update({
+                "side_left":"bladecraft:item/zangetsu_side_left",
+                "side_right":"bladecraft:item/zangetsu_side_right",
+                "cap_top":"bladecraft:item/zangetsu_cap_top",
+                "cap_bottom":"bladecraft:item/zangetsu_cap_bottom"
+            })
+        model={"gui_light":"front","textures":textures,"elements":els,"display":display(n,els)}
         out(f"assets/bladecraft/models/item/{n}.json",model)
     for n,fn in EXTRA_MODELS.items():
         out(f"assets/bladecraft/models/item/{n}.json",{"textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":fn()})
