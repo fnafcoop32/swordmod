@@ -11,8 +11,10 @@ public final class Stamina {
         // Расход оставлен только для тяжёлых сочетаний оружия и хвата.
         boolean heavyWeaponGrip = (item.styleId().equals("rapier") && twoHanded)
                 || (item.styleId().equals("longsword") && !twoHanded);
-        if (!heavyWeaponGrip) return 0f;
-        return heavy ? 14f : 6f;
+        // Лёгкие комбо любого оружия бесплатны. Запас расходуется только
+        // на тяжёлый удар в тяжёлой стойке: рапира 2H или длинный меч 1H.
+        if (!heavyWeaponGrip || !heavy) return 0f;
+        return 14f;
     }
 
     public static final class State {
