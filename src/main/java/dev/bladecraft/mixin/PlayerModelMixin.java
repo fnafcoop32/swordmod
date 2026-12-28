@@ -39,7 +39,7 @@ public abstract class PlayerModelMixin<T extends LivingEntity> extends HumanoidM
             // спокойно лежит на сая у бедра, не поднимая основную руку.
             if (item.styleId().equals("katana") && !item.isTwoHanded(player.getMainHandItem())
                     && player.getOffhandItem().isEmpty()) {
-                bladecraft$arm(off, new float[] {-24, -28, -16}, side, 0);
+                bladecraft$arm(off, new float[] {-18, -18, -24}, side, 0);
                 rightSleeve.copyFrom(rightArm);
                 leftSleeve.copyFrom(leftArm);
             }
