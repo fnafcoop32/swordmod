@@ -59,12 +59,17 @@ public final class FirstPerson {
                 support.mulPose(Axis.YP.rotationDegrees(supportSide * 18f));
             } else if (item.styleId().equals("katana") && player.getOffhandItem().isEmpty()) {
                 // В одноручной стойке катаны левая рука придерживает сая у бедра.
-                // Левую кисть опускаем к левой части пояса, где находится сая,
-                // вместо вынесения предплечья вперёд перед корпусом.
                 support.translate(supportSide * 0.10f, -0.20f, 0.18f);
                 support.mulPose(Axis.XP.rotationDegrees(-18f));
                 support.mulPose(Axis.YP.rotationDegrees(supportSide * 26f));
                 support.mulPose(Axis.ZP.rotationDegrees(supportSide * 8f));
+            } else if (player.getOffhandItem().isEmpty()) {
+                // Свободная рука одноручного клинка опущена рядом с корпусом,
+                // а не вытянута вперёд стандартной позой пустой руки.
+                support.translate(supportSide * 0.06f, -0.25f, 0.20f);
+                support.mulPose(Axis.XP.rotationDegrees(-12f));
+                support.mulPose(Axis.YP.rotationDegrees(supportSide * 8f));
+                support.mulPose(Axis.ZP.rotationDegrees(supportSide * 7f));
             }
             return;
         }
