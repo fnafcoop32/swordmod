@@ -81,14 +81,20 @@ def zangetsu():
     back = {"uv":[0,0,16,16],"rotation":180,"texture":"#p"}
     edge = {"uv":[0,0,16,16]}
     cap = {"uv":[0,0,16,16]}
+    def palette_sym(w,t,y0,y1,color,dx=0):
+        element = sym(w,t,y0,y1,color,dx)
+        for face in element["faces"].values():
+            face["texture"] = "#palette"
+        return element
+
     e = [
-        sym(2.0,1.7,-18.0,-16.8,"gold"),
-        sym(2.5,1.9,-16.8,-4.8,"wrap"),
-        sym(2.0,1.8,-16.0,-15.4,"iron"),
-        sym(2.0,1.8,-13.2,-12.6,"iron"),
-        sym(2.0,1.8,-10.0,-9.4,"iron"),
-        sym(2.0,1.8,-6.8,-6.2,"iron"),
-        sym(8.0,1.2,-5.0,-3.7,"iron")
+        palette_sym(2.0,1.7,-18.0,-16.8,"gold"),
+        palette_sym(2.5,1.9,-16.8,-4.8,"wrap"),
+        palette_sym(2.0,1.8,-16.0,-15.4,"iron"),
+        palette_sym(2.0,1.8,-13.2,-12.6,"iron"),
+        palette_sym(2.0,1.8,-10.0,-9.4,"iron"),
+        palette_sym(2.0,1.8,-6.8,-6.2,"iron"),
+        palette_sym(8.0,1.2,-5.0,-3.7,"iron")
     ]
     e.append({
         "from":[5.2,-3.7,7.3],
@@ -1053,6 +1059,7 @@ if __name__=="__main__":
         textures={"p":texture,"particle":texture}
         if n=="zangetsu":
             textures.update({
+                "palette":"bladecraft:item/palette",
                 "side_left":"bladecraft:item/zangetsu_side_left",
                 "side_right":"bladecraft:item/zangetsu_side_right",
                 "cap_top":"bladecraft:item/zangetsu_cap_top",
