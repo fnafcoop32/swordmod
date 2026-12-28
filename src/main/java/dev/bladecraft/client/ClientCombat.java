@@ -149,7 +149,10 @@ public final class ClientCombat {
         float partial = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
         Styles.GripSet grip = item.style().grip(item.isTwoHanded(player.getMainHandItem()));
         if (s != null) return Anim.pose(s.move.third(), s.time(partial));
-        if (!isDrawn(player)) return null;
+        // Оружие без ножен (короткий меч, рапира, парные клинки) всегда
+        // остаётся в своей стойке, даже когда персонаж не атакует.
+        // Иначе PAL прекращал управлять рукой и ванильная поза вытягивала её вперёд.
+        if (!isDrawn(player) && item.sheathes()) return null;
         if (item.isTwoHanded(player.getMainHandItem()) && player.isUsingItem() && grip.block() != null) return grip.block();
         return grip.guard();
     }
