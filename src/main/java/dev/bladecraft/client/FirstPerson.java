@@ -34,7 +34,7 @@ public final class FirstPerson {
         var player = mc.player;
         if (player == null) return;
         if (AbilityAnimations.isPlaying(player)) {
-            event.setCanceled(true); // PAL's third-person player model renders the animated hands/items.
+            // Let PAL handle the first-person transition and render its animated player model.
             return;
         }
         if (!(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
