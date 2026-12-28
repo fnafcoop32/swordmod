@@ -39,6 +39,7 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void gui(RegisterGuiLayersEvent event) {
         event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(Bladecraft.ID, "stamina"), new StaminaHud());
+        event.registerAboveAll(ResourceLocation.fromNamespaceAndPath(Bladecraft.ID, "poise"), new PoiseHud());
     }
 
     @SubscribeEvent

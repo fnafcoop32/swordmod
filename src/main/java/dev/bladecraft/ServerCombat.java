@@ -231,7 +231,7 @@ public final class ServerCombat {
             float damage = EnchantmentHelper.modifyDamage(level, stack, target, source, base) * move.damageScale();
             target.invulnerableTime = 0;
             if (!target.hurt(source, damage)) continue;
-            PoiseSystem.hit(target, 26f, now(player));
+            PoiseSystem.hit(player, target, 26f, now(player));
             target.knockback(move.knockback() * 0.5, -look.x, -look.z);
             EnchantmentHelper.doPostAttackEffects(level, target, source);
             hit = true;
@@ -310,7 +310,7 @@ public final class ServerCombat {
             dash.damaged.add(target.getUUID());
             target.invulnerableTime = 0;
             if (!target.hurt(player.damageSources().playerAttack(player), 6.0f)) continue;
-            PoiseSystem.hit(target, 14f, now(player));
+            PoiseSystem.hit(player, target, 14f, now(player));
             target.knockback(0.72, -dash.direction.x, -dash.direction.z);
             double y = target.getY() + target.getBbHeight() * 0.55;
             level.sendParticles(RIFT_RED, target.getX(), y, target.getZ(), 18, 0.24, 0.28, 0.24, 0.045);
@@ -351,7 +351,7 @@ public final class ServerCombat {
 
             target.invulnerableTime = 0;
             if (!target.hurt(player.damageSources().playerAttack(player), 8.0f)) continue;
-            PoiseSystem.hit(target, 62f, now(player));
+            PoiseSystem.hit(player, target, 62f, now(player));
             Vec3 away = offset.multiply(1, 0, 1).normalize();
             if (away.lengthSqr() < 1.0e-4) away = new Vec3(0, 0, 1);
             target.knockback(1.05, -away.x, -away.z);
@@ -430,7 +430,7 @@ public final class ServerCombat {
         if (direct instanceof LivingEntity attacker) {
             attacker.knockback(0.9, -look.x, -look.z);
             attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 25, 2));
-            PoiseSystem.hit(attacker, 55f, now);
+            PoiseSystem.hit(player, attacker, 55f, now);
         }
         player.getMainHandItem().hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
         PacketDistributor.sendToPlayer(player, new Network.Hit(2));
@@ -492,7 +492,7 @@ public final class ServerCombat {
             float damage = EnchantmentHelper.modifyDamage(level, stack, target, source, base) * move.damage() * (riposte ? RIPOSTE_BONUS : 1f);
             target.invulnerableTime = 0; // иначе быстрые комбо «съедаются»
             if (!target.hurt(source, damage)) continue;
-            PoiseSystem.hit(target, move.heavy() ? (riposte ? 58f : 42f) : (riposte ? 34f : 18f), now(player));
+            PoiseSystem.hit(player, target, move.heavy() ? (riposte ? 58f : 42f) : (riposte ? 34f : 18f), now(player));
             target.knockback(move.knockback() * 0.5, -look.x, -look.z);
             EnchantmentHelper.doPostAttackEffects(level, target, source);
             any = true;

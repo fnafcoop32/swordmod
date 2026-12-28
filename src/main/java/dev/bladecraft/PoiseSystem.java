@@ -8,12 +8,14 @@ import java.util.UUID;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
  * Серверная стойкость врагов. Урон стойкости накладывается только на успешные
@@ -46,7 +48,7 @@ public final class PoiseSystem {
     private record StaggerState(Mob mob, int until, boolean restoreAi) {}
 
     /** Вызывается только после подтверждённого попадания. */
-    public static void hit(LivingEntity target, float amount, int now) {
+    public static void hit(ServerPlayer attacker, LivingEntity target, float amount, int now) {
         if (!(target instanceof Mob mob) || !mob.isAlive() || mob.isRemoved()
                 || mob.isNoAi() || amount <= 0.0f) return;
 
@@ -62,12 +64,13 @@ public final class PoiseSystem {
         state.value = Math.max(0.0f, state.value - amount);
         state.lastHit = now;
         state.lastUpdate = now;
-        if (state.value > 0.0f) return;
-
-        // После пробития шкала не обнуляется бесконечно: враг получает окно
-        // восстановления и следующий stagger требует ещё нескольких точных ударов.
-        state.value = POISE_AFTER_BREAK;
-        breakStance(mob, now);
+        if (state.value <= 0.0f) {
+            // После пробития шкала не обнуляется бесконечно: враг получает окно
+            // восстановления и следующий stagger требует ещё нескольких точных ударов.
+            state.value = POISE_AFTER_BREAK;
+            breakStance(mob, now);
+        }
+        PacketDistributor.sendToPlayer(attacker, new Network.PoiseSync(mob.getId(), state.value));
     }
 
     private static void recover(PoiseState state, int now) {

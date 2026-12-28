@@ -1,6 +1,7 @@
 package dev.bladecraft;
 
 import dev.bladecraft.client.ClientCombat;
+import dev.bladecraft.client.PoiseHud;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -81,6 +82,14 @@ public final class Network {
         public Type<AbilityFx> type() { return TYPE; }
     }
 
+    /** Сервер -> игрок: текущее значение стойкости цели. */
+    public record PoiseSync(int entity, float value) implements CustomPacketPayload {
+        public static final Type<PoiseSync> TYPE = payload("poise");
+        static final StreamCodec<ByteBuf, PoiseSync> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, PoiseSync::entity, ByteBufCodecs.FLOAT, PoiseSync::value, PoiseSync::new);
+        public Type<PoiseSync> type() { return TYPE; }
+    }
+
     /** Сервер -> игрок: точное значение выносливости. */
     public record StaminaSync(float base, long regenAt) implements CustomPacketPayload {
         public static final Type<StaminaSync> TYPE = payload("stamina");
@@ -112,5 +121,6 @@ public final class Network {
         r.playToClient(Hit.TYPE, Hit.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.confirmHit(p.kind())));
         r.playToClient(AbilityFx.TYPE, AbilityFx.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.remoteAbility(p.entity(), p.kind())));
         r.playToClient(StaminaSync.TYPE, StaminaSync.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.STAMINA.set(p.base(), p.regenAt())));
+        r.playToClient(PoiseSync.TYPE, PoiseSync.CODEC, (p, ctx) -> ctx.enqueueWork(() -> PoiseHud.sync(p.entity(), p.value())));
     }
 }
