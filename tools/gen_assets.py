@@ -416,6 +416,21 @@ def _pal_back_draw_combo():
         _pal_pose(0.90, (-55,-30,0), (-60,45,0), (0,10,0))
     ]
 
+def _pal_back_draw_heavy():
+    # 34 ticks total; the weighted downward impact lands on server tick 18 (0.90 s).
+    return [
+        _pal_pose(0.00, (0,0,0), (0,0,0)),
+        _pal_pose(0.10, (-42,-20,-34), (-26,28,22), (-6,-8,0), (1,-2,0)),
+        _pal_pose(0.26, (-86,-24,-34), (-72,28,22), (-10,-12,-2), (3,2,0), (0,0,-20), (0,0,-12), (0,-0.4,0)),
+        _pal_pose(0.44, (-118,-16,-24), (-98,20,16), (-10,-8,0), (2,0,0), (0,0,8), (0,0,4)),
+        _pal_pose(0.62, (-155,-10,-20), (-138,12,12), (-14,8,3), (-4,-4,0), (0,0,-8), (0,0,-4), (0,0.2,0)),
+        _pal_pose(0.80, (-170,-8,-14), (-152,10,8), (-16,10,4), (-6,-4,0), (0,0,-4), (0,0,-2), (0,0.4,0)),
+        _pal_pose(0.90, (34,8,22), (26,18,14), (28,15,8), (10,-8,0), (0,0,145), (0,0,22), (0,1.0,-1.6), (-12,0,7), (10,0,-7)),
+        _pal_pose(1.08, (48,18,22), (24,16,10), (17,8,3), (5,-4,0), (0,0,70), (0,0,10), (0,0.3,-0.6)),
+        _pal_pose(1.34, (-18,-14,-8), (-40,30,6), (4,3,0), (0,0,0), (0,0,12), (0,0,0)),
+        _pal_pose(1.70, (-55,-30,0), (-60,45,0), (0,10,0))
+    ]
+
 def build_pal_animations(styles):
     animations = {}
     for style_name, style in styles.items():
@@ -479,6 +494,8 @@ def build_pal_animations(styles):
     _pal_add_pair(animations, "zangetsu_draw", 0.70, _pal_back_draw())
     _pal_add_pair(animations, "longsword_draw_combo_0", 0.90, _pal_back_draw_combo())
     _pal_add_pair(animations, "zangetsu_draw_combo_0", 0.90, _pal_back_draw_combo())
+    _pal_add_pair(animations, "longsword_draw_heavy", 1.70, _pal_back_draw_heavy())
+    _pal_add_pair(animations, "zangetsu_draw_heavy", 1.70, _pal_back_draw_heavy())
     back_sheathe = [
         _pal_pose(0.00, (-55,-30,0), (-60,45,0), (0,10,0)),
         _pal_pose(0.16, (-92,-18,-20), (-72,32,18), (-8,-12,0), (2,3,0)),

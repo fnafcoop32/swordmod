@@ -79,6 +79,8 @@ public final class AbilityAnimations {
             };
         } else if (!wasDrawn && style.equals("katana") && index == -1) {
             animation = "katana_draw_heavy";
+        } else if (!wasDrawn && (style.equals("longsword") || style.equals("zangetsu")) && index == -1) {
+            animation = style + "_draw_heavy";
         } else if (!wasDrawn && style.equals("katana") && index == -2) {
             animation = "katana_draw_parry";
         } else if (index == -2) {
