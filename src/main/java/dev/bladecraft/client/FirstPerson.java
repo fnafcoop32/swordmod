@@ -38,7 +38,10 @@ public final class FirstPerson {
             return;
         }
         if (!(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
-        if (item.sheathes() && !ClientCombat.isDrawn(player)) {
+        if (item.sheathes() && !ClientCombat.isDrawn(player)
+                && event.getHand() == InteractionHand.MAIN_HAND) {
+            // Прячем только клинок в ножнах; пустая левая рука должна оставаться
+            // видимой, чтобы держать сая.
             event.setCanceled(true);
             return;
         }
