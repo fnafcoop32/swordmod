@@ -104,7 +104,7 @@ public final class AbilityAnimations {
     }
 
     /** Selects a directional PAL roll that matches the actual dodge vector. */
-    public static boolean playDodge(Player player, float dx, float dz) {
+    public static boolean playDodge(Player player, float dx, float dz, String style) {
         Vec3 forward = Vec3.directionFromRotation(0, player.getYRot());
         Vec3 right = Vec3.directionFromRotation(0, player.getYRot() + 90);
         double f = dx * forward.x + dz * forward.z;
@@ -112,7 +112,7 @@ public final class AbilityAnimations {
         String direction;
         if (Math.abs(f) >= Math.abs(s)) direction = f >= 0 ? "forward" : "back";
         else direction = s >= 0 ? "right" : "left";
-        return trigger(player, "dodge_" + direction);
+        return trigger(player, (style == null || style.isBlank() ? "katana" : style) + "_dodge_" + direction);
     }
 
     public static void play(Player player, int kind) {

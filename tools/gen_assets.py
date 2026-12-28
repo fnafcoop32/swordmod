@@ -429,32 +429,36 @@ def build_pal_animations(styles):
             frames = _pal_move_frames(style["parry"])
             _pal_add_pair(animations, f"{style_name}_parry", style["parry"]["duration"] / 20.0, frames)
 
-    # Direction-specific tumbling clips replace the old whole-model RenderPlayerEvent rotation.
+    # Direction-specific full-body PAL rolls replace the former RenderPlayerEvent transform.
     dodge_specs = {
-        "dodge_forward": ("x", -1),
-        "dodge_back": ("x", 1),
-        "dodge_left": ("z", 1),
-        "dodge_right": ("z", -1)
+        "forward": ("x", -1),
+        "back": ("x", 1),
+        "left": ("z", 1),
+        "right": ("z", -1)
     }
-    for name, (axis, sign) in dodge_specs.items():
-        frames = []
-        roll = [0, 35, 145, 255, 340, 360]
-        times = [0.0, 0.06, 0.16, 0.28, 0.40, 0.50]
-        for time, angle in zip(times, roll):
-            rotation = [sign * angle, 0, 0] if axis == "x" else [0, 0, sign * angle]
-            tuck = 0 if time == 0 else 1
-            frames.append((time, {
-                "body": {"rotation": rotation, "position": [0, -0.8 * tuck, 0]},
-                "torso": {"rotation": [-12 * tuck, 0, 0]},
-                "head": {"rotation": [12 * tuck, 0, 0]},
-                "right_arm": {"rotation": [-78 * tuck, 0, -28 * tuck]},
-                "left_arm": {"rotation": [-78 * tuck, 0, 28 * tuck]},
-                "right_item": {"rotation": [0, 0, -12 * tuck]},
-                "left_item": {"rotation": [0, 0, 12 * tuck]},
-                "right_leg": {"rotation": [72 * tuck, 0, -16 * tuck]},
-                "left_leg": {"rotation": [72 * tuck, 0, 16 * tuck]}
-            }))
-        animations[name] = _pal_pack_clip(0.50, frames)
+    def _pal_mix_vector(a, b, amount):
+        return [round(float(x) + (float(y) - float(x)) * amount, 3) for x, y in zip(a, b)]
+    tuck_curve = [0.0, 0.30, 1.0, 1.0, 0.45, 0.0]
+    roll_curve = [0, 35, 145, 255, 340, 360]
+    roll_times = [0.0, 0.06, 0.16, 0.28, 0.40, 0.50]
+    for style_name, style in styles.items():
+        guard = style["guard"]
+        for direction, (axis, sign) in dodge_specs.items():
+            frames = []
+            for time, angle, tuck in zip(roll_times, roll_curve, tuck_curve):
+                rotation = [sign * angle, 0, 0] if axis == "x" else [0, 0, sign * angle]
+                frames.append((time, {
+                    "body": {"rotation": rotation, "position": [0, -0.8 * tuck, 0]},
+                    "torso": {"rotation": _pal_mix_vector([0, guard["body"], 0], [-12, guard["body"], 0], tuck)},
+                    "head": {"rotation": [0, -guard["body"] * 0.16, 0]},
+                    "right_arm": {"rotation": _pal_mix_vector(guard["r"], [-78, 0, -28], tuck)},
+                    "left_arm": {"rotation": _pal_mix_vector(guard["l"], [-78, 0, 28], tuck)},
+                    "right_item": {"rotation": _pal_mix_vector([guard["w"], 0, 0], [0, 0, -12], tuck)},
+                    "left_item": {"rotation": _pal_mix_vector([guard["w2"], 0, 0], [0, 0, 12], tuck)},
+                    "right_leg": {"rotation": _pal_mix_vector([0, 0, 0], [72, 0, -16], tuck)},
+                    "left_leg": {"rotation": _pal_mix_vector([0, 0, 0], [72, 0, 16], tuck)}
+                }))
+            _pal_add_pair(animations, f"{style_name}_dodge_{direction}", 0.50, frames)
 
     # Katana iai: grip at the left hip, stabilize the saya, draw over the shoulder,
     # then cut across the target on the exact server hit frame (tick 6 / 0.30 s).

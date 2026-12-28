@@ -142,7 +142,8 @@ public final class ClientCombat {
         var level = Minecraft.getInstance().level;
         if (level != null && level.getEntity(entityId) instanceof Player p) {
             DODGES.put(p.getUUID(), new Dodge(dx, dz));
-            AbilityAnimations.playDodge(p, dx, dz);
+            if (p.getMainHandItem().getItem() instanceof StyleSwordItem item)
+                AbilityAnimations.playDodge(p, dx, dz, item.styleId());
         }
     }
 
@@ -323,7 +324,8 @@ public final class ClientCombat {
     }
 
     private static void tryDodge(LocalPlayer p) {
-        if (dodgeCooldown > 0 || !p.onGround() || p.isPassenger() || p.isInWater() || p.isSpectator()) return;
+        if (!(p.getMainHandItem().getItem() instanceof StyleSwordItem item)
+                || dodgeCooldown > 0 || !p.onGround() || p.isPassenger() || p.isInWater() || p.isSpectator()) return;
         if (!STAMINA.spend(p.level().getGameTime(), Stamina.DODGE_COST)) return;
         Vec3 fwd = Vec3.directionFromRotation(0, p.getYRot());
         Vec3 right = Vec3.directionFromRotation(0, p.getYRot() + 90);
@@ -333,7 +335,7 @@ public final class ClientCombat {
         p.hasImpulse = true;
         dodgeCooldown = ServerCombat.DODGE_COOLDOWN;
         DODGES.put(p.getUUID(), new Dodge((float) d.x, (float) d.z));
-        AbilityAnimations.playDodge(p, (float) d.x, (float) d.z);
+        AbilityAnimations.playDodge(p, (float) d.x, (float) d.z, item.styleId());
         fovKick = 8;
         PacketDistributor.sendToServer(new Network.Dodge((float) d.x, (float) d.z));
     }
