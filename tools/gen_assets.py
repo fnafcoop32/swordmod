@@ -74,28 +74,27 @@ def longsword():   # двуручный
     for y,w,h in ((26,2.7,1.5),(27.5,2.1,1.5),(29,1.4,1.4),(30.4,0.65,1.1)): e.append(sym(w,0.65,y,y+h,"steel"))
     return e
 def zangetsu():
-    # Zangetsu (Bleach): oversized black cleaver-like blade, pale cutting edge,
-    # and a long white cloth-wrapped grip. Its material atlas is unique.
-    def zbox(x0,y0,z0,x1,y1,z1,color,rot=None):
-        return box(x0,y0,z0,x1,y1,z1,color,rot,uv_size=4)
+    # 3D Zangetsu cleaver. Front/back UVs map to the hand-painted texture,
+    # narrow side UVs give the blade real steel thickness.
+    def uvbox(x0,y0,z0,x1,y1,z1,front,side,cap):
+        faces={
+            "north":{"uv":list(front),"texture":"#p"},
+            "south":{"uv":list(front),"texture":"#p"},
+            "east":{"uv":list(side),"texture":"#p"},
+            "west":{"uv":list(side),"texture":"#p"},
+            "up":{"uv":list(cap),"texture":"#p"},
+            "down":{"uv":list(cap),"texture":"#p"}
+        }
+        return {"from":[x0,y0,z0],"to":[x1,y1,z1],"faces":faces}
     e=[
-        # Pommel and long white wrapped grip.
-        zbox(7.05,-11.2,7.15,8.95,-9.6,8.85,"black"),
-        zbox(7.05,-9.6,7.15,8.95,-1.7,8.85,"pearl"),
-        # Diagonal cloth bindings, deliberately bright enough to read in hand.
-        zbox(6.72,-8.7,7.0,9.28,-8.1,9.0,"edge",("z",38,(8,-8.4,8))),
-        zbox(6.72,-6.8,7.0,9.28,-6.2,9.0,"edge",("z",-38,(8,-6.5,8))),
-        zbox(6.72,-4.9,7.0,9.28,-4.3,9.0,"edge",("z",38,(8,-4.6,8))),
-        zbox(6.72,-3.0,7.0,9.28,-2.4,9.0,"edge",("z",-38,(8,-2.7,8))),
-        # Minimal dark collar, then the broad rectangular cleaver blade.
-        zbox(6.3,-1.8,6.9,9.7,-0.8,9.1,"iron"),
-        zbox(2.15,0,7.55,13.85,19.5,8.45,"black"),
-        # Bright single cutting edge and a narrow bevel line.
-        zbox(2.15,0.2,7.42,3.35,19.2,8.58,"edge"),
-        zbox(3.35,0.5,7.48,3.72,18.6,8.52,"steel"),
-        # Asymmetric clipped tip, like the distinctive cleaver silhouette.
-        zbox(2.15,19.5,7.55,13.85,22.0,8.45,"black",("z",-17,(13.85,19.5,8))),
-        zbox(2.15,19.6,7.42,3.35,21.5,8.58,"edge",("z",-17,(13.85,19.5,8)))
+        # Broad, almost rectangular black blade with an angled pixel-art tip.
+        uvbox(0.75,0.0,7.58,15.25,22.0,8.42,(17,0,46,44),(46,0,49,44),(17,43,46,47)),
+        # Dark collar at the heel.
+        uvbox(5.8,-1.95,6.95,10.2,-0.1,9.05,(18,43,46,47),(46,43,49,47),(18,43,46,47)),
+        # Long white cloth-wrapped grip, narrower than the blade.
+        uvbox(6.4,-10.8,7.18,9.6,-1.85,8.82,(29,46,35,64),(35,46,38,64),(29,44,35,46)),
+        # Black pommel.
+        uvbox(6.15,-12.0,7.0,9.85,-10.55,9.0,(26,60,38,64),(38,60,41,64),(26,60,38,64))
     ]
     return e
 
@@ -292,7 +291,7 @@ def _pal_pack_clip(length, frames):
     bone_names = {bone for _, frame in frames for bone in frame}
     for bone in sorted(bone_names):
         channels = {}
-        for channel in ("rotation", "position"):
+        for channel in ("rotation", "position", "scale"):
             samples = []
             for time, frame in frames:
                 if bone not in frame or channel not in frame[bone]:
@@ -379,6 +378,33 @@ def _pal_add_pair(animations, name, length, frames):
     frames = _pal_weapon_follow(frames, name)
     animations[name] = _pal_pack_clip(length, frames)
     animations[name + "_left"] = _pal_pack_clip(length, _pal_mirror_frames(frames))
+
+def _pal_add_raw_pair(animations, name, length, frames, loop=False):
+    clip = _pal_pack_clip(length, frames)
+    clip["loop"] = loop
+    mirror = _pal_pack_clip(length, _pal_mirror_frames(frames))
+    mirror["loop"] = loop
+    animations[name] = clip
+    animations[name + "_left"] = mirror
+
+
+def _pal_weapon_key(time, rotation, position=(0,0,0), scale=(1,1,1),
+                    right_arm=(-55,-30,0), left_arm=(-60,45,0),
+                    torso=(0,8,0), body_pos=(0,0,0),
+                    right_leg=(0,0,0), left_leg=(0,0,0)):
+    return (time, {
+        "bladecraft_right_weapon": {
+            "rotation": list(rotation),
+            "position": list(position),
+            "scale": list(scale)
+        },
+        "right_arm": {"rotation": list(right_arm)},
+        "left_arm": {"rotation": list(left_arm)},
+        "torso": {"rotation": list(torso)},
+        "body": {"position": list(body_pos)},
+        "right_leg": {"rotation": list(right_leg)},
+        "left_leg": {"rotation": list(left_leg)}
+    })
 
 def _pal_move_frames(move, step_sign=1):
     frames = []
@@ -596,7 +622,7 @@ def build_pal_animations(styles):
 
     # Back-carried blades use a shoulder-led pull, weight transfer and controlled return.
     _pal_add_pair(animations, "longsword_draw", 0.70, _pal_footwork(_pal_back_draw(), 0.70, 1, 0.65))
-    _pal_add_pair(animations, "zangetsu_draw", 0.70, _pal_footwork(_pal_back_draw(), 0.70, 1, 0.75))
+    # The supplied Zangetsu draw is emitted as a dedicated animation resource.
     _pal_add_pair(animations, "longsword_draw_combo_0", 0.90, _pal_footwork(_pal_back_draw_combo(), 0.90, 1, 0.9))
     _pal_add_pair(animations, "zangetsu_draw_combo_0", 0.90, _pal_footwork(_pal_back_draw_combo(), 0.90, 1, 0.9))
     _pal_add_pair(animations, "longsword_draw_heavy", 1.70, _pal_footwork(_pal_back_draw_heavy(), 1.70, 1, 1.0))
@@ -674,6 +700,84 @@ def build_pal_animations(styles):
 
     return {"format_version": "1.8.0", "animations": animations}
 
+
+def build_zangetsu_animation_pack():
+    animations = {}
+    idle = [
+        _pal_weapon_key(0.0, (0,0,0)),
+        _pal_weapon_key(0.5, (0,0,0.35), right_arm=(-54,-30,0), left_arm=(-59,45,0)),
+        _pal_weapon_key(1.0, (0,0,0))
+    ]
+    _pal_add_raw_pair(animations, "zangetsu_idle", 1.0, idle, True)
+
+    # Converted from zangetsu.draw. The 'blade' bone's subtle lag is folded
+    # into the root Z rotation: the baked item model has no skeletal child mesh.
+    draw = [
+        _pal_weapon_key(0.0, (0,0,0), right_arm=(-55,-30,0), left_arm=(-60,45,0), torso=(0,8,0)),
+        _pal_weapon_key(0.2, (-35,-30,14), right_arm=(-92,-20,-28), left_arm=(-38,28,18),
+                        torso=(-6,-8,0), body_pos=(0,-0.35,0.15), right_leg=(14,0,-4), left_leg=(-9,0,3)),
+        _pal_weapon_key(0.4, (-50,-60,28), (0,1.5,0), right_arm=(-128,-10,-42), left_arm=(-46,35,22),
+                        torso=(-10,-12,-2), body_pos=(0,-0.6,0.25), right_leg=(20,0,-6), left_leg=(-13,0,4)),
+        _pal_weapon_key(0.65, (25,55,-18), (0,0.5,-0.5), right_arm=(-20,18,24), left_arm=(-55,20,12),
+                        torso=(5,28,0), body_pos=(0,-0.15,0.12), right_leg=(8,0,-3), left_leg=(-5,0,2)),
+        _pal_weapon_key(0.75, (15,65,-20), right_arm=(-35,-2,18), left_arm=(-58,30,8),
+                        torso=(3,18,0)),
+        _pal_weapon_key(0.9, (4,58,-16), right_arm=(-55,-30,0), left_arm=(-60,45,0), torso=(0,8,0))
+    ]
+    _pal_add_raw_pair(animations, "zangetsu_draw", 0.9, draw)
+
+    # Converted from zangetsu.bankai, retaining its timing and 1.08 scale pulse.
+    bankai = [
+        _pal_weapon_key(0.0, (4,58,-16), right_arm=(-55,-30,0), left_arm=(-60,45,0), torso=(0,8,0)),
+        _pal_weapon_key(0.3, (0,20,0), right_arm=(-72,-18,-8), left_arm=(-70,35,12),
+                        torso=(-4,-8,0), body_pos=(0,-0.2,0.1), right_leg=(7,0,-2), left_leg=(-4,0,2)),
+        _pal_weapon_key(0.6, (0,0,0), right_arm=(-90,-8,-18), left_arm=(-78,25,15),
+                        torso=(-6,-10,0), body_pos=(0,-0.35,0.16), right_leg=(11,0,-3), left_leg=(-7,0,3)),
+        _pal_weapon_key(0.8, (0,0,12), scale=(1.08,1.08,1.08), right_arm=(-70,-14,-12),
+                        left_arm=(-74,30,12), torso=(2,10,0), body_pos=(0,0.1,0)),
+        _pal_weapon_key(1.0, (0,0,-6), right_arm=(-62,-24,-4), left_arm=(-65,38,5), torso=(1,7,0)),
+        _pal_weapon_key(1.2, (0,0,0), right_arm=(-55,-30,0), left_arm=(-60,45,0), torso=(0,8,0))
+    ]
+    _pal_add_raw_pair(animations, "zangetsu_bankai", 1.2, bankai)
+    return {"format_version":"1.8.0", "animations":animations}
+
+
+def build_tensa_zangetsu_animation_pack():
+    animations = {}
+    idle = [
+        _pal_weapon_key(0.0, (0,0,0), right_arm=(-52,-28,0), left_arm=(-58,42,0)),
+        _pal_weapon_key(0.5, (0,0,0.25), right_arm=(-51,-28,0), left_arm=(-57,42,0)),
+        _pal_weapon_key(1.0, (0,0,0), right_arm=(-52,-28,0), left_arm=(-58,42,0))
+    ]
+    _pal_add_raw_pair(animations, "tensa_idle", 1.0, idle, True)
+
+    # Converted from tensa.draw, retaining the faster half-second draw cadence.
+    draw = [
+        _pal_weapon_key(0.0, (0,0,0), (0,-1.2,0), right_arm=(-54,-28,0), left_arm=(-58,42,0)),
+        _pal_weapon_key(0.08, (-12,20,0), right_arm=(-72,-18,-18), left_arm=(-32,25,20), torso=(-3,-5,0)),
+        _pal_weapon_key(0.18, (-4,42,-10), (0.3,-0.4,0), right_arm=(-108,-12,-36), left_arm=(-42,34,22),
+                        torso=(-7,-8,-1), body_pos=(0,-0.35,0.15), right_leg=(12,0,-4), left_leg=(-8,0,3)),
+        _pal_weapon_key(0.3, (4,62,-22), (0.7,0.3,-0.2), right_arm=(-32,15,20), left_arm=(-60,25,12),
+                        torso=(4,18,1), body_pos=(0,-0.1,0.1), right_leg=(7,0,-2), left_leg=(-5,0,2)),
+        _pal_weapon_key(0.4, (-2,70,-26), right_arm=(-42,4,17), left_arm=(-58,34,8), torso=(2,12,0)),
+        _pal_weapon_key(0.5, (0,66,-22), right_arm=(-52,-28,0), left_arm=(-58,42,0), torso=(0,8,0))
+    ]
+    _pal_add_raw_pair(animations, "tensa_draw", 0.5, draw)
+
+    # Converted from tensa.getsuga with a grounded load, release and recovery.
+    getsuga = [
+        _pal_weapon_key(0.0, (0,66,-22), right_arm=(-60,-22,-12), left_arm=(-62,38,8), torso=(0,10,0)),
+        _pal_weapon_key(0.12, (-70,20,-10), right_arm=(-132,-10,-32), left_arm=(-78,26,15),
+                        torso=(-10,-14,-2), body_pos=(0,-0.45,0.2), right_leg=(19,0,-6), left_leg=(-12,0,4)),
+        _pal_weapon_key(0.22, (40,-10,30), right_arm=(24,18,24), left_arm=(-34,24,10),
+                        torso=(12,24,2), body_pos=(0,-0.1,0.25), right_leg=(10,0,-4), left_leg=(-7,0,3)),
+        _pal_weapon_key(0.35, (60,0,45), right_arm=(38,10,30), left_arm=(-28,20,8),
+                        torso=(9,14,0), body_pos=(0,0.05,0.15), right_leg=(4,0,-2), left_leg=(-3,0,1)),
+        _pal_weapon_key(0.45, (0,66,-22), right_arm=(-60,-22,-12), left_arm=(-62,38,8), torso=(0,10,0))
+    ]
+    _pal_add_raw_pair(animations, "tensa_getsuga", 0.45, getsuga)
+    return {"format_version":"1.8.0", "animations":animations}
+
 LANG={
  "ru_ru":{
    "katana":"Катана","shortsword":"Короткий меч","longsword":"Длинный меч (двуручный)","zangetsu":"Зангецу","rapier":"Рапира","twinblades":"Парные клинки",
@@ -720,67 +824,61 @@ if __name__=="__main__":
     os.makedirs(os.path.join(ROOT,"assets/bladecraft/textures/item"),exist_ok=True)
     img.save(os.path.join(ROOT,"assets/bladecraft/textures/item/palette.png"))
 
-    # Zangetsu owns a separate textured 16x16 material atlas. Each 4x4 swatch
-    # gives its faces a real pixel grain instead of sharing the flat global palette.
-    ztex=Image.new("RGBA",(16,16),(0,0,0,255))
-    # Each 4x4 tile corresponds to the UV swatch used by the Zangetsu model.
-    # Hand-authored pixel gradients: matte black steel, bright edge and cloth.
-    z_patterns={
-      "steel":[[(75,82,92),(96,105,117),(125,135,147),(157,168,181)],
-               [(65,73,84),(87,97,110),(116,127,141),(145,157,171)],
-               [(51,60,72),(75,85,98),(101,113,128),(129,142,157)],
-               [(39,48,60),(59,69,82),(82,94,109),(107,120,136)]],
-      "edge":[[(183,190,199),(213,220,228),(239,243,247),(255,255,255)],
-              [(157,166,177),(190,200,211),(224,231,238),(247,250,253)],
-              [(135,145,158),(168,180,193),(205,216,226),(232,239,245)],
-              [(110,122,137),(144,157,173),(180,194,209),(215,226,236)]],
-      "dark":[[(15,17,22),(22,25,31),(30,34,41),(40,45,53)],
-              [(12,14,19),(18,21,27),(25,29,36),(34,39,47)],
-              [(9,11,16),(14,17,23),(21,25,32),(29,34,42)],
-              [(6,8,12),(11,13,18),(16,20,26),(24,28,35)]],
-      "black":[[(4,5,8),(7,8,12),(11,13,18),(17,19,25)],
-               [(3,4,7),(6,7,11),(10,12,17),(15,17,23)],
-               [(2,3,6),(5,6,10),(8,10,14),(13,15,20)],
-               [(1,2,4),(3,4,7),(6,8,12),(10,12,17)]],
-      "pearl":[[(172,171,166),(202,201,195),(229,228,222),(245,244,238)],
-               [(151,151,148),(185,185,180),(216,216,210),(237,236,230)],
-               [(130,132,132),(166,169,168),(199,202,199),(224,226,221)],
-               [(109,113,116),(146,151,154),(181,187,189),(210,215,215)]],
-      "iron":[[(34,38,45),(49,55,64),(68,75,86),(89,98,110)],
-              [(28,32,39),(42,48,57),(60,68,79),(79,89,102)],
-              [(22,26,33),(35,41,50),(51,59,71),(69,79,93)],
-              [(16,19,25),(27,32,40),(41,49,60),(58,68,81)]]
-    }
-    for i,name in enumerate(NAMES):
-        x0,y0=(i%4)*4,(i//4)*4
-        pattern=z_patterns.get(name)
-        for py in range(4):
-            for px in range(4):
-                if pattern:
-                    rgb=pattern[py][px]
-                else:
-                    base=PALETTE[name]
-                    factor=(0.68+0.10*px+0.06*(3-py))
-                    rgb=tuple(max(0,min(255,int(c*factor))) for c in base)
-                ztex.putpixel((x0+px,y0+py),rgb+(255,))
-    # Subtle blade grain and a thin specular line in the black-steel swatch.
-    for xy,color in [((5,8),(8,10,14,255)),((6,9),(20,23,29,255)),
-                     ((7,10),(13,16,22,255)),((5,11),(5,7,11,255)),
-                     ((1,4),(246,247,244,255)),((2,4),(255,255,250,255)),
-                     ((3,4),(215,221,226,255))]:
+    # Hand-painted 64x64 Zangetsu texture: matte black cleaver blade,
+    # silver cutting edge and ivory criss-cross handle wrap. Transparent outside.
+    from PIL import ImageDraw
+    ztex=Image.new("RGBA",(64,64),(0,0,0,0))
+    zd=ImageDraw.Draw(ztex)
+    blade=[(19,1),(35,1),(44,7),(44,37),(40,44),(17,44),(17,36),(18,9)]
+    zd.polygon(blade, fill=(5,7,10,255), outline=(1,2,4,255))
+    zd.polygon([(20,3),(34,3),(41,9),(41,36),(38,42),(19,42),(19,35),(20,9)], fill=(15,18,23,255))
+    zd.polygon([(22,5),(31,5),(38,10),(38,34),(35,40),(21,40),(21,33),(22,10)], fill=(24,27,33,255))
+    zd.polygon([(23,8),(29,6),(35,11),(35,35),(32,39),(23,38)], fill=(18,21,27,255))
+    zd.polygon([(19,8),(21,5),(22,39),(19,41),(18,35)], fill=(8,11,16,255))
+    zd.line([(21,7),(21,36),(19,40)], fill=(42,47,55,255), width=1)
+    # A bright, narrow sharpened edge along one side.
+    zd.polygon([(35,2),(44,7),(44,37),(40,44),(37,42),(40,35),(40,10)], fill=(82,89,99,255))
+    zd.polygon([(38,4),(44,8),(44,36),(40,42),(39,34),(41,11)], fill=(154,162,171,255))
+    zd.line([(39,5),(45,9),(45,36),(41,43)], fill=(222,226,229,255), width=1)
+    zd.line([(41,7),(46,10),(46,35),(42,41)], fill=(246,247,245,255), width=1)
+    zd.line([(34,1),(39,3),(43,7),(46,10)], fill=(224,228,231,255), width=1)
+    zd.line([(32,2),(38,4),(42,8)], fill=(91,100,111,255), width=1)
+    for xy,color in [
+        ((24,12),(37,41,49,255)),((27,16),(31,35,43,255)),((24,22),(32,37,45,255)),
+        ((30,25),(42,47,55,255)),((26,31),(35,40,48,255)),((22,35),(26,30,37,255)),
+        ((33,14),(31,35,42,255)),((34,30),(38,43,51,255)),((36,20),(63,69,78,255)),
+        ((37,37),(103,111,121,255)),((39,29),(187,193,199,255))
+    ]:
         ztex.putpixel(xy,color)
+    # Guard/collar, white cloth wrap and dark pommel.
+    zd.rectangle((16,43,46,46), fill=(7,9,13,255), outline=(44,49,57,255))
+    zd.rectangle((19,44,43,45), fill=(25,29,36,255))
+    zd.line((17,43,45,43), fill=(83,91,101,255), width=1)
+    zd.rectangle((28,46,36,61), fill=(13,15,19,255))
+    zd.rectangle((29,47,35,60), fill=(193,193,184,255))
+    zd.rectangle((30,47,34,60), fill=(224,222,210,255))
+    for y in range(48,61,3):
+        zd.line([(29,y),(35,min(62,y+3))], fill=(54,57,61,255), width=1)
+        zd.line([(30,y),(35,min(62,y+2))], fill=(116,119,118,255), width=1)
+        zd.line([(29,max(47,y+1)),(34,min(62,y+4))], fill=(235,232,218,255), width=1)
+    zd.rectangle((26,60,38,63), fill=(4,6,9,255), outline=(50,55,62,255))
+    zd.rectangle((28,61,36,62), fill=(22,26,32,255))
+    zd.line((28,60,36,60), fill=(111,118,124,255), width=1)
     ztex.save(os.path.join(ROOT,"assets/bladecraft/textures/item/zangetsu.png"))
 
     for n,fn in SWORDS.items():
         els=fn()
         assert all(-16<=c<=32 for e in els for c in e["from"]+e["to"]),n
         texture="bladecraft:item/zangetsu" if n=="zangetsu" else "bladecraft:item/palette"
-        out(f"assets/bladecraft/models/item/{n}.json",{"gui_light":"front","textures":{"p":texture,"particle":texture},"elements":els,"display":display(n,els)})
+        model={"gui_light":"front","textures":{"p":texture,"particle":texture},"elements":els,"display":display(n,els)}
+        out(f"assets/bladecraft/models/item/{n}.json",model)
     for n,fn in EXTRA_MODELS.items():
         out(f"assets/bladecraft/models/item/{n}.json",{"textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":fn()})
     moves = build_moves()
     out("bladecraft/moves.json", moves)
     out("assets/bladecraft/player_animations/combat_moves.json", build_pal_animations(moves))
+    out("assets/bladecraft/player_animations/zangetsu.animation.json", build_zangetsu_animation_pack())
+    out("assets/bladecraft/player_animations/tensa_zangetsu.animation.json", build_tensa_zangetsu_animation_pack())
     for lang,L in LANG.items():
         d={f"item.bladecraft.{n}":L[n] for n in SWORDS}
         d["item.bladecraft.steel"] = L["steel"]
