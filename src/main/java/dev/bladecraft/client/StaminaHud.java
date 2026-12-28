@@ -7,7 +7,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.LayeredDraw;
 import net.minecraft.util.Mth;
 
-/** Руна выносливости в стиле ванильных индикаторов еды и сердец. */
+/** Индикатор выносливости в виде компактных молний. */
 public final class StaminaHud implements LayeredDraw.Layer {
     private long lastNotFull;
 
