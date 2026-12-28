@@ -119,7 +119,7 @@ def twinblades():  # один клинок пары; в игре рисуетс�
     return e
 SWORDS={"katana":katana,"shortsword":shortsword,"longsword":longsword,"zangetsu":zangetsu,"rapier":rapier,"twinblades":twinblades}
 EXTRA_MODELS={"katana_sheathed":katana_sheathed,"katana_scabbard":katana_scabbard}
-GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"zangetsu":-8.0,"rapier":1.0,"twinblades":-1.0}
+GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"zangetsu":-11.0,"rapier":1.0,"twinblades":-1.0}
 HAND_SCALE={"katana":0.85,"shortsword":0.85,"longsword":0.72,"zangetsu":0.72,"rapier":0.85,"twinblades":0.85}
 FIRST_SCALE={"katana":0.6,"shortsword":0.6,"longsword":0.5,"zangetsu":0.5,"rapier":0.6,"twinblades":0.6}
 
@@ -232,8 +232,8 @@ def build_moves():
       carry_hand())
 
     # ---- парные клинки ----
-    TG=([-55,-25,0],[-55,25,0],0,0,0)
-    LGd=[-55,25,0]
+    TG=([-34,-42,-12],[-34,42,12],0,0,0)
+    LGd=[-34,42,12]
     m1=move(7,3,5,0.5,2.8,120,0.2,0.2,slash(-30,100,-100,0.7,2.2), tp(7,3,TG,([-115,35,25],LGd,25),([-65,-60,0],LGd,-25),15,-40), fp(7,3,[0.25,0.15,0,-10,20,-55],[-0.75,-0.1,-0.15,-35,-25,75]), side=0.3)
     m3=move(7,3,5,0.55,2.8,120,0.2,0.2,slash(10,-110,100,0.7,2.2), tp(7,3,TG,([-85,-70,0],LGd,-30),([-95,50,20],LGd,30),-10,25), fp(7,3,[-0.6,-0.05,0,-25,-15,70],[0.35,0.2,-0.15,-20,20,-65]), side=0.3)
     m5=move(12,6,9,0.9,3.2,140,0.5,0.6,slash(-40,110,-60,0.8,2.6), tp(12,6,TG,([-130,45,30],[-130,-45,-30],0),([-55,-55,0],[-55,55,0],0),-20,-20,-20,-20), fp(12,6,[-0.2,0.3,0.1,20,0,-30],[-0.5,-0.2,-0.3,-70,10,40]), side=0.2, dual=True)
@@ -265,7 +265,7 @@ def _grip_variant(base, name, two_handed):
         "rapier": (1.00, 1.08)
     }[name][1 if two_handed else 0]
     free_hand = {
-        "katana": [-50, 40, 0], "shortsword": [-42, 34, -12],
+        "katana": [-24, -28, -16], "shortsword": [4, -4, -4],
         "longsword": [-34, 36, -18], "zangetsu": [-32, 34, -18],
         "rapier": [24, 4, -38]
     }[name]
