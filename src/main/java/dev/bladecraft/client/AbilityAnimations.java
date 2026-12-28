@@ -3,8 +3,6 @@ package dev.bladecraft.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.zigythebird.playeranim.animation.PlayerAnimationController;
-import com.zigythebird.playeranim.util.RenderUtil;
-import com.zigythebird.playeranimcore.bones.PlayerAnimBone;
 import com.zigythebird.playeranim.api.PlayerAnimationAccess;
 import com.zigythebird.playeranim.api.PlayerAnimationFactory;
 import com.zigythebird.playeranimcore.api.firstPerson.FirstPersonConfiguration;
@@ -159,21 +157,70 @@ public final class AbilityAnimations {
      * PAL animates the arms; this second transform gives the blade its own inertia,
      * follow-through and rapier thrust rather than leaving the item as a rigid prop.
      */
+    /**
+     * Applies visible follow-through to the actual held model.
+     *
+     * Normal swings are derived from the exact attack pose being played, so the
+     * weapon keeps moving even if a resource clip is missing or PAL's item bone
+     * has no authored channel. Draw/sheathe clips use PAL's resolved bone transform.
+     */
     public static void applyWeaponMotion(Player player, HumanoidArm arm, PoseStack pose) {
-        PlayerAnimationController controller = controller(player);
-        if (controller == null || !controller.isActive()) return;
+        if (!(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
 
-        String boneName = arm == HumanoidArm.RIGHT
-                ? "bladecraft_right_weapon" : "bladecraft_left_weapon";
-        var bone = controller.getBone(boneName);
-        if (bone == null) return;
+        ClientCombat.Swing swing = ClientCombat.get(player);
+        if (swing != null && !swing.move.third().isEmpty()) {
+            Styles.Pose current = ClientCombat.pose(player, item);
+            if (current != null) {
+                Styles.Pose first = swing.move.third().get(0);
+                boolean leadingHand = arm == player.getMainArm();
+                float[] now = leadingHand ? current.r() : current.l();
+                float[] base = leadingHand ? first.r() : first.l();
+                float dx = now[0] - base[0];
+                float dy = now[1] - base[1];
+                float dz = now[2] - base[2];
 
-        // PAL 1.1.7 for Minecraft 1.21.1 exposes bone transforms through getters.
-        pose.translate(bone.getPosX() / 16.0f, -bone.getPosY() / 16.0f, bone.getPosZ() / 16.0f);
-        if (bone.getRotY() != 0.0f) pose.mulPose(Axis.ZP.rotation(-bone.getRotY()));
-        if (bone.getRotZ() != 0.0f) pose.mulPose(Axis.YP.rotation(-bone.getRotZ()));
-        if (bone.getRotX() != 0.0f) pose.mulPose(Axis.XP.rotation(-bone.getRotX()));
-        pose.scale(bone.getScaleX(), bone.getScaleY(), bone.getScaleZ());
+                float travel = Math.min(1.0f,
+                        (Math.abs(dx) * 0.84f + Math.abs(dy) * 0.72f + Math.abs(dz) * 0.66f) / 76.0f);
+                // Weapon classes have different mass and reach; a rapier thrusts
+                // furthest, while Zangetsu carries more weight and a slower arc.
+                float reach = switch (item.styleId()) {
+                    case "rapier" -> 0.82f;
+                    case "zangetsu" -> 0.68f;
+                    case "longsword" -> 0.60f;
+                    case "twinblades" -> 0.54f;
+                    case "katana" -> 0.52f;
+                    default -> 0.46f;
+                };
+                float side = Math.max(-0.15f, Math.min(0.15f, -dy * 0.0038f * travel));
+                float lift = Math.max(-0.12f, Math.min(0.12f, dx * 0.0028f * travel));
+                float forward = reach * travel;
+                if (item.styleId().equals("zangetsu")) lift += 0.06f * travel;
+
+                pose.translate(side, lift, -forward);
+                pose.mulPose(Axis.YP.rotationDegrees(-dy * 0.19f * travel));
+                pose.mulPose(Axis.ZP.rotationDegrees(dz * 0.22f * travel));
+                float wrist = leadingHand ? current.w() : current.w2();
+                pose.mulPose(Axis.XP.rotationDegrees(wrist * 0.45f));
+                return;
+            }
+        }
+
+        // For draw, sheathe and other standalone clips use PAL's fully resolved
+        // transform rather than raw AdvancedPlayerAnimBone fields.
+        if (player instanceof AbstractClientPlayer clientPlayer) {
+            PlayerAnimationController current = controller(player);
+            if (current != null && current.isActive()) {
+                String boneName = arm == HumanoidArm.RIGHT
+                        ? "bladecraft_right_weapon" : "bladecraft_left_weapon";
+                try {
+                    PlayerAnimBone bone = new PlayerAnimBone(boneName);
+                    PlayerAnimationAccess.getPlayerAnimManager(clientPlayer).get3DTransform(bone);
+                    RenderUtil.translateMatrixToBone(pose, bone);
+                } catch (IllegalArgumentException ignored) {
+                    // The client-side PAL mixin/manager can be absent on a broken install.
+                }
+            }
+        }
     }
 
     public static boolean isPlaying(Player player) {
