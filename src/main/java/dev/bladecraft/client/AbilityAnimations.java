@@ -79,18 +79,17 @@ public final class AbilityAnimations {
         String style = item.styleId();
         String grip = twoHanded ? "_2h" : "_1h";
         String animation;
-        if (!wasDrawn && index == 0) {
-            animation = switch (style) {
-                case "katana" -> "katana_draw_combo_0";
-                case "longsword" -> "longsword_draw_combo_0";
-                case "zangetsu" -> "zangetsu_draw_combo_0";
-                default -> style + "_combo_0";
-            };
-        } else if (!wasDrawn && style.equals("katana") && index == -1) {
+        // Keep the bespoke sheath draw for the natural katana and greatsword grips.
+        // Alternate grips use their own authored strike clips instead of borrowing the wrong stance.
+        if (!wasDrawn && index == 0 && style.equals("katana") && !twoHanded) {
+            animation = "katana_draw_combo_0";
+        } else if (!wasDrawn && index == 0 && (style.equals("longsword") || style.equals("zangetsu")) && twoHanded) {
+            animation = style + "_draw_combo_0";
+        } else if (!wasDrawn && style.equals("katana") && !twoHanded && index == -1) {
             animation = "katana_draw_heavy";
-        } else if (!wasDrawn && (style.equals("longsword") || style.equals("zangetsu")) && index == -1) {
+        } else if (!wasDrawn && (style.equals("longsword") || style.equals("zangetsu")) && twoHanded && index == -1) {
             animation = style + "_draw_heavy";
-        } else if (!wasDrawn && style.equals("katana") && index == -2) {
+        } else if (!wasDrawn && style.equals("katana") && !twoHanded && index == -2) {
             animation = "katana_draw_parry";
         } else if (index == -2) {
             animation = style + grip + "_parry";
