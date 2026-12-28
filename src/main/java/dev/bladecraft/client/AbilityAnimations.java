@@ -150,11 +150,12 @@ public final class AbilityAnimations {
         var bone = controller.getBone(boneName);
         if (bone == null) return;
 
-        pose.translate(bone.position.x / 16.0f, -bone.position.y / 16.0f, bone.position.z / 16.0f);
-        if (bone.rotation.y != 0.0f) pose.mulPose(Axis.ZP.rotation(-bone.rotation.y));
-        if (bone.rotation.z != 0.0f) pose.mulPose(Axis.YP.rotation(-bone.rotation.z));
-        if (bone.rotation.x != 0.0f) pose.mulPose(Axis.XP.rotation(-bone.rotation.x));
-        pose.scale(bone.scale.x, bone.scale.y, bone.scale.z);
+        // PAL 1.1.7 for Minecraft 1.21.1 exposes bone transforms through getters.
+        pose.translate(bone.getPosX() / 16.0f, -bone.getPosY() / 16.0f, bone.getPosZ() / 16.0f);
+        if (bone.getRotY() != 0.0f) pose.mulPose(Axis.ZP.rotation(-bone.getRotY()));
+        if (bone.getRotZ() != 0.0f) pose.mulPose(Axis.YP.rotation(-bone.getRotZ()));
+        if (bone.getRotX() != 0.0f) pose.mulPose(Axis.XP.rotation(-bone.getRotX()));
+        pose.scale(bone.getScaleX(), bone.getScaleY(), bone.getScaleZ());
     }
 
     public static boolean isPlaying(Player player) {
