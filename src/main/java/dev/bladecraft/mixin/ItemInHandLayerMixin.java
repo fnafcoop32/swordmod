@@ -46,7 +46,7 @@ public abstract class ItemInHandLayerMixin {
             } finally {
                 bladecraft$renderingDuplicate = false;
             }
-        } else if (item.isTwoHanded()) {
+        } else if (item.isTwoHanded(player.getMainHandItem())) {
             ci.cancel();
         }
     }

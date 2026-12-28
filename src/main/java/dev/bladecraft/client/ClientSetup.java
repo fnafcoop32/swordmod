@@ -21,6 +21,7 @@ public final class ClientSetup {
     public static final KeyMapping DODGE = new KeyMapping("key.bladecraft.dodge", InputConstants.KEY_V, "key.categories.bladecraft");
     public static final KeyMapping ABILITY = new KeyMapping("key.bladecraft.ability", InputConstants.KEY_G, "key.categories.bladecraft");
     public static final KeyMapping ABILITY_SECOND = new KeyMapping("key.bladecraft.ability_second", InputConstants.KEY_H, "key.categories.bladecraft");
+    public static final KeyMapping GRIP = new KeyMapping("key.bladecraft.grip", InputConstants.KEY_C, "key.categories.bladecraft");
 
     @SubscribeEvent
     public static void pal(FMLClientSetupEvent event) {
@@ -28,7 +29,7 @@ public final class ClientSetup {
     }
 
     @SubscribeEvent
-    public static void keys(RegisterKeyMappingsEvent event) { event.register(HEAVY); event.register(DODGE); event.register(ABILITY); event.register(ABILITY_SECOND); }
+    public static void keys(RegisterKeyMappingsEvent event) { event.register(HEAVY); event.register(DODGE); event.register(ABILITY); event.register(ABILITY_SECOND); event.register(GRIP); }
 
     @SubscribeEvent
     public static void screens(RegisterMenuScreensEvent event) {

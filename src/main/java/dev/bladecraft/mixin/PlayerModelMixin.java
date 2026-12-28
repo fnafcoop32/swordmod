@@ -44,7 +44,7 @@ public abstract class PlayerModelMixin<T extends LivingEntity> extends HumanoidM
         leftArm.x = Mth.cos(bodyYaw) * 5;
         bladecraft$arm(main, p.r(), side, bodyYaw);
         // щит или факел во второй руке не трогаем; двуручные и парные клинки используют обе руки
-        if (item.bothHands() || player.getOffhandItem().isEmpty()) bladecraft$arm(off, p.l(), side, bodyYaw);
+        if (item.bothHands(player.getMainHandItem()) || player.getOffhandItem().isEmpty()) bladecraft$arm(off, p.l(), side, bodyYaw);
 
         rightSleeve.copyFrom(rightArm);
         leftSleeve.copyFrom(leftArm);

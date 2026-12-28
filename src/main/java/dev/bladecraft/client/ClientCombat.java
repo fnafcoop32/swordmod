@@ -36,9 +36,14 @@ public final class ClientCombat {
         public final Styles.Move move;
         public final int index;
         private int age, stop;
-        Swing(Styles.Style style, int index) { this(style, index, style.move(index)); }
-        Swing(Styles.Style style, int index, Styles.Move move) {
-            this.style = style; this.index = index; this.move = move;
+        public final boolean twoHanded;
+        Swing(Styles.Style style, int index) { this(style, index, style.move(index), false); }
+        Swing(Styles.Style style, int index, boolean twoHanded) {
+            this(style, index, style.grip(twoHanded).move(index), twoHanded);
+        }
+        Swing(Styles.Style style, int index, Styles.Move move) { this(style, index, move, false); }
+        Swing(Styles.Style style, int index, Styles.Move move, boolean twoHanded) {
+            this.style = style; this.index = index; this.move = move; this.twoHanded = twoHanded;
         }
         static Swing ability(Styles.Style style, boolean slam) {
             return new Swing(style, slam ? SLAM_ABILITY : DASH_ABILITY, abilityMoveLegacy(slam));
@@ -135,30 +140,40 @@ public final class ClientCombat {
 
     public static boolean isDrawn(Player player) {
         return SWINGS.containsKey(player.getUUID()) || DRAWN.getOrDefault(player.getUUID(), 0) > 0
-                || (player.getMainHandItem().getItem() instanceof StyleSwordItem it && it.isTwoHanded() && player.isUsingItem());
+                || (player.getMainHandItem().getItem() instanceof StyleSwordItem it && it.isTwoHanded(player.getMainHandItem()) && player.isUsingItem());
     }
 
     /** Текущая поза для третьего лица; null — меч не обнажён, руки висят как обычно. */
     public static Styles.Pose pose(Player player, StyleSwordItem item) {
         Swing s = get(player);
         float partial = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
+        Styles.GripSet grip = item.style().grip(item.isTwoHanded(player.getMainHandItem()));
         if (s != null) return Anim.pose(s.move.third(), s.time(partial));
         if (!isDrawn(player)) return null;
-        if (item.isTwoHanded() && player.isUsingItem() && item.style().block() != null) return item.style().block();
-        return item.style().guard();
+        if (item.isTwoHanded(player.getMainHandItem()) && player.isUsingItem() && grip.block() != null) return grip.block();
+        return grip.guard();
     }
 
-    public static void remoteSwing(int entityId, int index) {
+    public static void remoteSwing(int entityId, int index, boolean twoHanded) {
         var level = Minecraft.getInstance().level;
         if (level != null && level.getEntity(entityId) instanceof Player p && p.getMainHandItem().getItem() instanceof StyleSwordItem item
-                && (index >= -1 || item.style().parry() != null)) {
+                && (index >= -1 || item.style().grip(twoHanded).parry() != null)) {
+            item.setTwoHanded(p.getMainHandItem(), twoHanded);
             Swing current = SWINGS.get(p.getUUID());
             // Tracking packets can also reach the owner; do not restart its predicted local clip.
             if (current != null && current.index == index && current.age() <= 2) return;
             boolean wasDrawn = isDrawn(p);
-            SWINGS.put(p.getUUID(), new Swing(item.style(), index));
-            AbilityAnimations.playSwing(p, item, index, wasDrawn);
+            SWINGS.put(p.getUUID(), new Swing(item.style(), index, twoHanded));
+            AbilityAnimations.playSwing(p, item, index, wasDrawn, twoHanded);
         }
+    }
+
+    public static void remoteGrip(int entityId, boolean twoHanded) {
+        var level = Minecraft.getInstance().level;
+        if (level == null || !(level.getEntity(entityId) instanceof Player player)
+                || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item) || item.isDual()) return;
+        item.setTwoHanded(player.getMainHandItem(), twoHanded);
+        AbilityAnimations.playGripChange(player, item.styleId(), twoHanded);
     }
 
     public static void remoteDodge(int entityId, float dx, float dz) {
@@ -208,8 +223,8 @@ public final class ClientCombat {
             event.setSwingHand(false);
             queued = 1;
         } else if (event.isUseItem() && event.getHand() == InteractionHand.MAIN_HAND) {
-            if (item.isTwoHanded()) return; // обычный блок
-            if (!item.bothHands() && !player.getOffhandItem().isEmpty()) return; // щит, еда, факел во второй руке
+            if (item.isTwoHanded(player.getMainHandItem())) return; // обычный блок при двуручном хвате
+            if (!item.bothHands(player.getMainHandItem()) && !player.getOffhandItem().isEmpty()) return; // щит, еда, факел во второй руке
             if (hit instanceof EntityHitResult eh && !(eh.getEntity() instanceof Enemy)) return; // торговля, лошади
             if (hit instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK
                     && interactable(mc.level, bh.getBlockPos())) return; // двери, сундуки, кнопки
@@ -305,6 +320,11 @@ public final class ClientCombat {
         if (comboTimer > 0 && --comboTimer == 0) comboNext = 0;
 
         boolean holding = player.getMainHandItem().getItem() instanceof StyleSwordItem;
+        while (ClientSetup.GRIP.consumeClick()) {
+            if (holding && !item.isDual() && mc.screen == null && !player.isUsingItem()
+                    && (get(player) == null || get(player).age >= get(player).move.cancel()))
+                PacketDistributor.sendToServer(new Network.Grip());
+        }
         while (ClientSetup.HEAVY.consumeClick()) if (holding && mc.screen == null) queued = 2;
         while (ClientSetup.DODGE.consumeClick()) if (holding && mc.screen == null) tryDodge(player);
         while (ClientSetup.ABILITY.consumeClick()) if (holding && mc.screen == null) PacketDistributor.sendToServer(new Network.Ability(0));
@@ -319,11 +339,15 @@ public final class ClientCombat {
         int q = queued;
         queued = 0;
         if (player.isUsingItem()) mc.gameMode.releaseUsingItem(player);
-        int index = q == 3 ? -2 : q == 2 ? -1 : comboNext % item.style().combo().size();
+        boolean twoHanded = item.isTwoHanded(player.getMainHandItem());
+        Styles.GripSet grip = item.style().grip(twoHanded);
+        int index = q == 3 ? -2 : q == 2 ? -1 : comboNext % grip.combo().size();
+        float staminaCost = q == 3 ? Stamina.PARRY_COST : Stamina.attackCost(item, twoHanded, q == 2);
+        if (!STAMINA.spend(player.level().getGameTime(), staminaCost)) { queued = 0; return; }
         boolean wasDrawn = isDrawn(player);
-        Swing swing = new Swing(item.style(), index);
+        Swing swing = new Swing(item.style(), index, twoHanded);
         SWINGS.put(player.getUUID(), swing);
-        AbilityAnimations.playSwing(player, item, index, wasDrawn);
+        AbilityAnimations.playSwing(player, item, index, wasDrawn, twoHanded);
         if (q == 3) {
             parryCooldown = swing.move.duration();
             PacketDistributor.sendToServer(new Network.Parry());

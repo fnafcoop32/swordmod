@@ -20,6 +20,7 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -37,7 +38,7 @@ public final class ServerCombat {
     public static final int PARRY_WINDOW = 8, DODGE_IFRAMES = 9, DODGE_COOLDOWN = 14, RIPOSTE_TICKS = 40;
     private static final float RIPOSTE_BONUS = 1.6f;
 
-    private record Pending(ServerPlayer player, StyleSwordItem item, int move, int due) {}
+    private record Pending(ServerPlayer player, StyleSwordItem item, int move, boolean twoHanded, int due) {}
     private record PendingSlam(ServerPlayer player, int impactAt) {}
     private record WeaponTechnique(int animation, int cooldown, int hitTick, float damageScale,
                                    float reach, float arc, float lunge, float knockback) {}
@@ -69,14 +70,43 @@ public final class ServerCombat {
     private static int now(ServerPlayer p) { return p.server.getTickCount(); }
 
     static void attack(ServerPlayer player, int index) {
-        if (!(player.getMainHandItem().getItem() instanceof StyleSwordItem item) || player.isSpectator()) return;
-        if (index < -1 || index >= item.style().combo().size()) return;
+        ItemStack stack = player.getMainHandItem();
+        if (!(stack.getItem() instanceof StyleSwordItem item) || player.isSpectator()) return;
+        boolean twoHanded = item.isTwoHanded(stack);
+        Styles.GripSet grip = item.style().grip(twoHanded);
+        if (index < -1 || index >= grip.combo().size()) return;
         int now = now(player);
-        if (now < READY_AT.getOrDefault(player.getUUID(), 0)) return;
-        Styles.Move move = item.style().move(index);
-        READY_AT.put(player.getUUID(), now + Math.max(1, move.cancel() - 2)); // запас на лаг
-        PENDING.add(new Pending(player, item, index, now + move.hit()));
-        PacketDistributor.sendToPlayersTrackingEntity(player, new Network.Swing(player.getId(), index));
+        UUID id = player.getUUID();
+        if (now < READY_AT.getOrDefault(id, 0)) return;
+        Stamina.State stamina = STAMINA.computeIfAbsent(id, k -> new Stamina.State());
+        if (!stamina.spend(player.level().getGameTime(), Stamina.attackCost(item, twoHanded, index == -1))) {
+            PacketDistributor.sendToPlayer(player, new Network.StaminaSync(stamina.base, stamina.regenAt));
+            return;
+        }
+        PacketDistributor.sendToPlayer(player, new Network.StaminaSync(stamina.base, stamina.regenAt));
+        Styles.Move move = grip.move(index);
+        READY_AT.put(id, now + Math.max(1, move.cancel() - 2)); // commitment / cancel window
+        PENDING.add(new Pending(player, item, index, twoHanded, now + move.hit()));
+        Network.Swing swing = new Network.Swing(player.getId(), index, twoHanded);
+        PacketDistributor.sendToPlayersTrackingEntity(player, swing);
+        PacketDistributor.sendToPlayer(player, swing);
+    }
+
+    static void toggleGrip(ServerPlayer player) {
+        ItemStack stack = player.getMainHandItem();
+        if (!(stack.getItem() instanceof StyleSwordItem item) || item.isDual() || player.isSpectator()
+                || !player.isAlive() || player.isUsingItem()) return;
+        UUID id = player.getUUID();
+        int tick = now(player);
+        if (tick < READY_AT.getOrDefault(id, 0)) return;
+        boolean twoHanded = !item.isTwoHanded(stack);
+        item.setTwoHanded(stack, twoHanded);
+        READY_AT.put(id, tick + 5);
+        player.displayClientMessage(Component.translatable(twoHanded
+                ? "bladecraft.grip.two_handed" : "bladecraft.grip.one_handed"), true);
+        Network.GripFx fx = new Network.GripFx(player.getId(), twoHanded);
+        PacketDistributor.sendToPlayersTrackingEntity(player, fx);
+        PacketDistributor.sendToPlayer(player, fx);
     }
 
     static void ability(ServerPlayer player, int slot) {
@@ -108,7 +138,8 @@ public final class ServerCombat {
             return;
         }
 
-        if (ability.equals(StyleSwordItem.DASH_STRIKE) && !item.isTwoHanded()) {
+        boolean twoHanded = item.isTwoHanded(player.getMainHandItem());
+        if (ability.equals(StyleSwordItem.DASH_STRIKE) && !twoHanded) {
             if (player.isPassenger() || player.isFallFlying()) return;
             Vec3 direction = Vec3.directionFromRotation(0, player.getYRot()).normalize();
             Vec3 old = player.getDeltaMovement();
@@ -130,7 +161,7 @@ public final class ServerCombat {
             return;
         }
 
-        if (ability.equals(StyleSwordItem.GROUND_SLAM) && item.isTwoHanded()) {
+        if (ability.equals(StyleSwordItem.GROUND_SLAM) && twoHanded) {
             if (!player.onGround() || player.isPassenger() || player.isInWater() || player.isFallFlying()) return;
             SLAMS.put(id, new PendingSlam(player, tick + 10));
             ABILITY_READY.put(id, tick + 58);
@@ -325,15 +356,25 @@ public final class ServerCombat {
     }
 
     static void parry(ServerPlayer player) {
-        if (!(player.getMainHandItem().getItem() instanceof StyleSwordItem item) || item.isTwoHanded() || player.isSpectator()) return;
+        ItemStack stack = player.getMainHandItem();
+        if (!(stack.getItem() instanceof StyleSwordItem item) || item.isTwoHanded(stack) || player.isSpectator()) return;
         int now = now(player);
         UUID id = player.getUUID();
         if (now < PARRY_READY.getOrDefault(id, 0) || now < READY_AT.getOrDefault(id, 0)) return;
-        Styles.Move move = item.style().move(-2);
+        Stamina.State stamina = STAMINA.computeIfAbsent(id, k -> new Stamina.State());
+        if (!stamina.spend(player.level().getGameTime(), Stamina.PARRY_COST)) {
+            PacketDistributor.sendToPlayer(player, new Network.StaminaSync(stamina.base, stamina.regenAt));
+            return;
+        }
+        PacketDistributor.sendToPlayer(player, new Network.StaminaSync(stamina.base, stamina.regenAt));
+        Styles.Move move = item.style().grip(false).move(-2);
+        if (move == null) return;
         PARRY_READY.put(id, now + move.duration());
         PARRY_UNTIL.put(id, now + PARRY_WINDOW);
         READY_AT.put(id, now + 4);
-        PacketDistributor.sendToPlayersTrackingEntity(player, new Network.Swing(player.getId(), -2));
+        Network.Swing swing = new Network.Swing(player.getId(), -2, false);
+        PacketDistributor.sendToPlayersTrackingEntity(player, swing);
+        PacketDistributor.sendToPlayer(player, swing);
     }
 
     static void dodge(ServerPlayer player, float dx, float dz) {
@@ -362,7 +403,8 @@ public final class ServerCombat {
             event.setCanceled(true);
             return;
         }
-        if (PARRY_UNTIL.getOrDefault(id, 0) <= now || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item) || item.isTwoHanded()) return;
+        ItemStack held = player.getMainHandItem();
+        if (PARRY_UNTIL.getOrDefault(id, 0) <= now || !(held.getItem() instanceof StyleSwordItem item) || item.isTwoHanded(held)) return;
         Entity direct = source.getDirectEntity();
         if (!(direct instanceof LivingEntity) && !(direct instanceof Projectile)) return;
         Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
@@ -415,7 +457,7 @@ public final class ServerCombat {
         ItemStack stack = player.getMainHandItem();
         if (!player.isAlive() || player.hasDisconnected() || stack.getItem() != p.item) return;
         ServerLevel level = player.serverLevel();
-        Styles.Move move = p.item.style().move(p.move);
+        Styles.Move move = p.item.style().grip(p.twoHanded).move(p.move);
         Vec3 eye = player.getEyePosition();
         Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
         double minCos = Math.cos(Math.toRadians(move.arc() / 2));

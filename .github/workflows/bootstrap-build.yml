@@ -42,15 +42,15 @@ jobs:
       - name: Package full source project and JAR
         shell: bash
         run: |
-          mkdir -p package/Bladecraft-1.6.6/build/libs
-          rsync -a --exclude='.git/' --exclude='.gradle/' --exclude='build/' --exclude='package/' --exclude='dist/' ./ package/Bladecraft-1.6.6/
-          cp build/libs/*.jar package/Bladecraft-1.6.6/build/libs/
+          mkdir -p package/Bladecraft-1.6.7/build/libs
+          rsync -a --exclude='.git/' --exclude='.gradle/' --exclude='build/' --exclude='package/' --exclude='dist/' ./ package/Bladecraft-1.6.7/
+          cp build/libs/*.jar package/Bladecraft-1.6.7/build/libs/
           cd package
-          zip -qr ../Bladecraft-1.6.6-full.zip Bladecraft-1.6.6
+          zip -qr ../Bladecraft-1.6.7-full.zip Bladecraft-1.6.7
       - uses: actions/upload-artifact@v4
         with:
           name: bladecraft-full-build
           path: |
             build/libs/*.jar
-            Bladecraft-1.6.6-full.zip
+            Bladecraft-1.6.7-full.zip
           if-no-files-found: error

@@ -75,8 +75,9 @@ public final class AbilityAnimations {
     }
 
     /** Starts the weapon-specific attack, heavy swing or parry clip. */
-    public static boolean playSwing(Player player, StyleSwordItem item, int index, boolean wasDrawn) {
+    public static boolean playSwing(Player player, StyleSwordItem item, int index, boolean wasDrawn, boolean twoHanded) {
         String style = item.styleId();
+        String grip = twoHanded ? "_2h" : "_1h";
         String animation;
         if (!wasDrawn && index == 0) {
             animation = switch (style) {
@@ -92,13 +93,18 @@ public final class AbilityAnimations {
         } else if (!wasDrawn && style.equals("katana") && index == -2) {
             animation = "katana_draw_parry";
         } else if (index == -2) {
-            animation = style + "_parry";
+            animation = style + grip + "_parry";
         } else if (index == -1) {
-            animation = style + "_heavy";
+            animation = style + grip + "_heavy";
         } else {
-            animation = style + "_combo_" + Math.max(0, index);
+            animation = style + grip + "_combo_" + Math.max(0, index);
         }
         return trigger(player, animation);
+    }
+
+    public static boolean playGripChange(Player player, String style, boolean twoHanded) {
+        if (style == null || style.isBlank() || style.equals("twinblades")) return false;
+        return trigger(player, style + "_grip_" + (twoHanded ? "2h" : "1h"));
     }
 
     /** Draws a sheathed weapon when the player starts guarding with a two-handed blade. */

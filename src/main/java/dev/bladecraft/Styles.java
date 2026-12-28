@@ -10,9 +10,16 @@ import java.util.Map;
 
 /** Все тайминги и позы лежат в resources/bladecraft/moves.json (генерируется tools/gen_assets.py). */
 public final class Styles {
-    public record Style(int[] color, Pose guard, Pose block, float[] blockFirst, List<Move> combo, Move heavy, Move parry, Carry carry) {
-        /** -1 тяжёлый удар, -2 парирование, иначе номер в комбо. */
+    public record GripSet(Pose guard, Pose block, float[] blockFirst, List<Move> combo, Move heavy, Move parry) {
         public Move move(int index) { return index == -2 ? parry : index < 0 ? heavy : combo.get(index % combo.size()); }
+    }
+    public record Style(int[] color, Pose guard, Pose block, float[] blockFirst, List<Move> combo, Move heavy, Move parry, Carry carry,
+                        GripSet oneHanded, GripSet twoHanded) {
+        public Move move(int index) { return index == -2 ? parry : index < 0 ? heavy : combo.get(index % combo.size()); }
+        public GripSet grip(boolean twoHanded) {
+            GripSet selected = twoHanded ? this.twoHanded : this.oneHanded;
+            return selected != null ? selected : new GripSet(guard, block, blockFirst, combo, heavy, parry);
+        }
     }
     /** Где меч лежит, когда его не держат в бою: hand / hip (ножны) / back (спина). t в пикселях тела, r — повороты по порядку. */
     public record Carry(String mode, float[] t, List<Rot> r, float s) {}

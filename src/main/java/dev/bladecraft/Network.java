@@ -19,6 +19,19 @@ public final class Network {
         static final StreamCodec<ByteBuf, Attack> CODEC = ByteBufCodecs.VAR_INT.map(Attack::new, Attack::move);
         public Type<Attack> type() { return TYPE; }
     }
+    /** Клиент -> сервер: переключить хват текущего оружия. */
+    public record Grip() implements CustomPacketPayload {
+        public static final Type<Grip> TYPE = payload("grip");
+        static final StreamCodec<ByteBuf, Grip> CODEC = StreamCodec.unit(new Grip());
+        public Type<Grip> type() { return TYPE; }
+    }
+    /** Сервер -> клиенты: подтверждённая смена хвата игрока. */
+    public record GripFx(int entity, boolean twoHanded) implements CustomPacketPayload {
+        public static final Type<GripFx> TYPE = payload("grip_fx");
+        static final StreamCodec<ByteBuf, GripFx> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, GripFx::entity, ByteBufCodecs.BOOL, GripFx::twoHanded, GripFx::new);
+        public Type<GripFx> type() { return TYPE; }
+    }
     /** Клиент -> сервер: поднял парирование. */
     public record Parry() implements CustomPacketPayload {
         public static final Type<Parry> TYPE = payload("parry");
@@ -33,10 +46,11 @@ public final class Network {
         public Type<Dodge> type() { return TYPE; }
     }
     /** Сервер -> наблюдатели: игрок машет мечом (-2 — парирование). */
-    public record Swing(int entity, int move) implements CustomPacketPayload {
+    public record Swing(int entity, int move, boolean twoHanded) implements CustomPacketPayload {
         public static final Type<Swing> TYPE = payload("swing");
         static final StreamCodec<ByteBuf, Swing> CODEC = StreamCodec.composite(
-                ByteBufCodecs.VAR_INT, Swing::entity, ByteBufCodecs.VAR_INT, Swing::move, Swing::new);
+                ByteBufCodecs.VAR_INT, Swing::entity, ByteBufCodecs.VAR_INT, Swing::move,
+                ByteBufCodecs.BOOL, Swing::twoHanded, Swing::new);
         public Type<Swing> type() { return TYPE; }
     }
     /** Сервер -> наблюдатели: игрок кувыркнулся. */
@@ -80,6 +94,9 @@ public final class Network {
         r.playToServer(Attack.TYPE, Attack.CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             if (ctx.player() instanceof ServerPlayer player) ServerCombat.attack(player, p.move());
         }));
+        r.playToServer(Grip.TYPE, Grip.CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
+            if (ctx.player() instanceof ServerPlayer player) ServerCombat.toggleGrip(player);
+        }));
         r.playToServer(Parry.TYPE, Parry.CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             if (ctx.player() instanceof ServerPlayer player) ServerCombat.parry(player);
         }));
@@ -89,7 +106,8 @@ public final class Network {
         r.playToServer(Ability.TYPE, Ability.CODEC, (p, ctx) -> ctx.enqueueWork(() -> {
             if (ctx.player() instanceof ServerPlayer player) ServerCombat.ability(player, p.slot());
         }));
-        r.playToClient(Swing.TYPE, Swing.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.remoteSwing(p.entity(), p.move())));
+        r.playToClient(Swing.TYPE, Swing.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.remoteSwing(p.entity(), p.move(), p.twoHanded())));
+        r.playToClient(GripFx.TYPE, GripFx.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.remoteGrip(p.entity(), p.twoHanded())));
         r.playToClient(DodgeFx.TYPE, DodgeFx.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.remoteDodge(p.entity(), p.dx(), p.dz())));
         r.playToClient(Hit.TYPE, Hit.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.confirmHit(p.kind())));
         r.playToClient(AbilityFx.TYPE, AbilityFx.CODEC, (p, ctx) -> ctx.enqueueWork(() -> ClientCombat.remoteAbility(p.entity(), p.kind())));

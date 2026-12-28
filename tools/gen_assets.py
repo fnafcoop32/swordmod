@@ -241,8 +241,104 @@ def build_moves():
     TP=([-95,-35,10],[-95,35,-10],0)
     twin_s=style([60,235,200],TG,[m1,mirror_move(m1),m3,mirror_move(m3),m5],twin_h,
       parry_move(13,TG,TP,0,[-0.25,0.3,-0.2,-30,25,25]), carry_hand())
-    return {"katana":katana_s,"shortsword":short_s,"longsword":long_s,"zangetsu":zangetsu_s,"rapier":rapier_s,"twinblades":twin_s}
+    styles = {"katana":katana_s,"shortsword":short_s,"longsword":long_s,"zangetsu":zangetsu_s,"rapier":rapier_s,"twinblades":twin_s}
+    for name, base in styles.items():
+        if name != "twinblades":
+            base["oneHanded"] = _grip_variant(base, name, False)
+            base["twoHanded"] = _grip_variant(base, name, True)
+    return styles
 
+
+
+
+def _grip_variant(base, name, two_handed):
+    """Create distinct original one-/two-handed attack choreography and balance data."""
+    result = json.loads(json.dumps(base))
+    tempo = {
+        "katana": (0.88, 1.10), "shortsword": (0.91, 1.10),
+        "longsword": (1.20, 1.00), "zangetsu": (1.27, 1.00),
+        "rapier": (0.98, 1.08)
+    }[name][1 if two_handed else 0]
+    damage = {
+        "katana": (1.00, 1.08), "shortsword": (0.92, 1.10),
+        "longsword": (0.90, 1.00), "zangetsu": (0.90, 1.00),
+        "rapier": (1.00, 1.08)
+    }[name][1 if two_handed else 0]
+    free_hand = {
+        "katana": [-50, 40, 0], "shortsword": [-42, 34, -12],
+        "longsword": [-34, 36, -18], "zangetsu": [-32, 34, -18],
+        "rapier": [24, 4, -38]
+    }[name]
+
+    def support(main):
+        return [round(main[0] * 0.88 - 7, 2),
+                round(main[1] * 0.34 + 22, 2),
+                round(-main[2] * 0.76 + 4, 2)]
+
+    def pose_variant(p):
+        p["r"] = list(p["r"])
+        if two_handed:
+            p["l"] = support(p["r"])
+            p["w2"] = round(float(p.get("w", 0)) * 0.52 + 4, 2)
+            p["body"] = round(float(p["body"]) * (0.95 if name == "rapier" else 1.08), 2)
+        else:
+            p["l"] = list(free_hand)
+            p["w2"] = 0
+            if name in ("longsword", "zangetsu"):
+                p["r"] = [round(v * 1.08, 2) for v in p["r"]]
+                p["body"] = round(float(p["body"]) * 0.82, 2)
+        return p
+
+    result["guard"] = pose_variant(result["guard"])
+    if two_handed:
+        if result.get("block") is None:
+            result["block"] = json.loads(json.dumps(result["guard"]))
+            result["block"]["r"] = [result["block"]["r"][0] - 22,
+                                     result["block"]["r"][1],
+                                     result["block"]["r"][2] - 10]
+            result["block"]["l"] = [result["block"]["l"][0] - 18,
+                                     result["block"]["l"][1],
+                                     result["block"]["l"][2] + 8]
+        else:
+            result["block"] = pose_variant(result["block"])
+        result["blockFirst"] = result.get("blockFirst") or [-0.10, 0.25, -0.12, -24, 16, 10]
+        result["parry"] = None
+    else:
+        result["block"] = None
+        result["blockFirst"] = None
+        if result.get("parry") is None:
+            g = result["guard"]
+            guard_tuple = (g["r"], g["l"], g["body"], g.get("w", 0), g.get("w2", 0))
+            result["parry"] = parry_move(15, guard_tuple,
+                ([-118, -34, 24], list(free_hand), 8), 0,
+                [-0.28, 0.30, -0.16, -32, 24, 30])
+
+    def tune(move_data):
+        if move_data is None:
+            return None
+        move_data["duration"] = max(4, round(move_data["duration"] * tempo))
+        move_data["hit"] = max(2, round(move_data["hit"] * tempo))
+        move_data["cancel"] = max(move_data["hit"] + 1, round(move_data["cancel"] * tempo))
+        move_data["damage"] = round(move_data["damage"] * damage, 3)
+        for p in move_data["third"]:
+            p["t"] = round(p["t"] * tempo, 3)
+            pose_variant(p)
+        for frame in move_data["first"]:
+            frame["t"] = round(frame["t"] * tempo, 3)
+            v = frame["v"]
+            if two_handed:
+                v[0] = round(v[0] + 0.035, 3)
+                v[1] = round(v[1] - 0.025, 3)
+                v[2] = round(v[2] - 0.10, 3)
+                v[5] = round(v[5] * 0.88, 3)
+            elif name in ("longsword", "zangetsu"):
+                v[2] = round(v[2] - 0.035, 3)
+        return move_data
+
+    result["combo"] = [tune(m) for m in result["combo"]]
+    result["heavy"] = tune(result.get("heavy"))
+    result["parry"] = tune(result.get("parry"))
+    return result
 
 
 # ---------- PAL animations ----------
@@ -580,6 +676,40 @@ def build_pal_animations(styles):
             frames = _pal_move_frames(style["parry"], -1)
             _pal_add_pair(animations, f"{style_name}_parry", style["parry"]["duration"] / 20.0, frames)
 
+    # Separate PAL attack clips for each stance; twin blades deliberately have no grip switch.
+    for style_name, style in styles.items():
+        if style_name == "twinblades":
+            continue
+        for grip_key, suffix in (("oneHanded", "1h"), ("twoHanded", "2h")):
+            grip = style[grip_key]
+            for index, move_data in enumerate(grip["combo"]):
+                frames = _pal_move_frames(move_data, 1 if index % 2 == 0 else -1)
+                _pal_add_pair(animations, f"{style_name}_{suffix}_combo_{index}",
+                              move_data["duration"] / 20.0, frames)
+            if grip.get("heavy"):
+                frames = _pal_move_frames(grip["heavy"], 1)
+                _pal_add_pair(animations, f"{style_name}_{suffix}_heavy",
+                              grip["heavy"]["duration"] / 20.0, frames)
+            if grip.get("parry"):
+                frames = _pal_move_frames(grip["parry"], -1)
+                _pal_add_pair(animations, f"{style_name}_{suffix}_parry",
+                              grip["parry"]["duration"] / 20.0, frames)
+
+            other = style["twoHanded" if grip_key == "oneHanded" else "oneHanded"]["guard"]
+            target = grip["guard"]
+            def blend(a, b, amount):
+                return [round(float(x) + (float(y) - float(x)) * amount, 3) for x, y in zip(a, b)]
+            change_frames = [
+                (0.0, {"right_arm":{"rotation":other["r"]}, "left_arm":{"rotation":other["l"]},
+                       "torso":{"rotation":[0, other["body"], 0]}}),
+                (0.12, {"right_arm":{"rotation":blend(other["r"], target["r"], 0.55)},
+                        "left_arm":{"rotation":blend(other["l"], target["l"], 0.55)},
+                        "torso":{"rotation":[0, other["body"] + (target["body"]-other["body"])*0.55, 0]}}),
+                (0.25, {"right_arm":{"rotation":target["r"]}, "left_arm":{"rotation":target["l"]},
+                        "torso":{"rotation":[0, target["body"], 0]}})
+            ]
+            _pal_add_pair(animations, f"{style_name}_grip_{suffix}", 0.25, change_frames)
+
     # Direction-specific full-body PAL rolls replace the former RenderPlayerEvent transform.
     dodge_specs = {
         "forward": ("x", -1),
@@ -796,7 +926,7 @@ LANG={
    "katana_rune":"Руна среза из ножен","shortsword_rune":"Руна встречного шага",
    "longsword_rune":"Руна восходящего среза","zangetsu_rune":"Руна рубящего шага",
    "rapier_rune":"Руна точного выпада","twinblades_rune":"Руна перекрёстного среза",
-   "tab":"Bladecraft: клинки","heavy":"Сильная атака","dodge":"Уклонение","cat":"Bladecraft",
+   "tab":"Bladecraft: клинки","heavy":"Сильная атака","dodge":"Уклонение","grip":"Сменить хват","grip_two":"Двуручный хват","grip_one":"Одноручный хват","cat":"Bladecraft",
    "swing":"Взмах клинка","hit":"Удар клинком","parry":"Парирование","dodgeS":"Уклонение",
    "draw":"Клинок достают","sheathe":"Клинок убирают"
  },
@@ -810,7 +940,7 @@ LANG={
    "katana_rune":"Sheathed Draw Rune","shortsword_rune":"Counterstep Rune",
    "longsword_rune":"Rising Cut Rune","zangetsu_rune":"Weighted Cut Rune",
    "rapier_rune":"Precise Lunge Rune","twinblades_rune":"Cross Cut Rune",
-   "tab":"Bladecraft","heavy":"Heavy attack","dodge":"Dodge","cat":"Bladecraft",
+   "tab":"Bladecraft","heavy":"Heavy attack","dodge":"Dodge","grip":"Switch weapon grip","grip_two":"Two-handed grip","grip_one":"One-handed grip","cat":"Bladecraft",
    "swing":"Blade swings","hit":"Blade hits","parry":"Parry","dodgeS":"Dodge",
    "draw":"Blade drawn","sheathe":"Blade sheathed"
 }}
@@ -879,7 +1009,7 @@ if __name__=="__main__":
         d["item.bladecraft.steel"] = L["steel"]
         d.update({"item.bladecraft.ground_slam_rune":L["ground_slam"],"item.bladecraft.dash_strike_rune":L["dash_strike"],
           **{f"item.bladecraft.{n}_rune":L[f"{n}_rune"] for n in ("katana","shortsword","longsword","zangetsu","rapier","twinblades")}, "block.bladecraft.runic_forge":L["forge"],
-          "itemGroup.bladecraft":L["tab"],"bladecraft.forge.weapon":L["forge_weapon"],"bladecraft.forge.rune":L["forge_rune"],"bladecraft.forge.result":L["forge_result"],"bladecraft.forge.ready":L["forge_ready"],"bladecraft.forge.mismatch":L["forge_mismatch"],"bladecraft.forge.waiting":L["forge_waiting"],"bladecraft.forge.instructions":L["forge_instructions"],"key.bladecraft.heavy":L["heavy"],"key.bladecraft.dodge":L["dodge"],"key.bladecraft.ability":L["ability"],"key.bladecraft.ability_second":L["ability_second"],"key.categories.bladecraft":L["cat"],
+          "itemGroup.bladecraft":L["tab"],"bladecraft.forge.weapon":L["forge_weapon"],"bladecraft.forge.rune":L["forge_rune"],"bladecraft.forge.result":L["forge_result"],"bladecraft.forge.ready":L["forge_ready"],"bladecraft.forge.mismatch":L["forge_mismatch"],"bladecraft.forge.waiting":L["forge_waiting"],"bladecraft.forge.instructions":L["forge_instructions"],"key.bladecraft.heavy":L["heavy"],"key.bladecraft.dodge":L["dodge"],"key.bladecraft.ability":L["ability"],"key.bladecraft.ability_second":L["ability_second"],"key.bladecraft.grip":L["grip"],"bladecraft.grip.two_handed":L["grip_two"],"bladecraft.grip.one_handed":L["grip_one"],"key.categories.bladecraft":L["cat"],
           "subtitles.bladecraft.swing":L["swing"],"subtitles.bladecraft.hit":L["hit"],"subtitles.bladecraft.parry":L["parry"],
           "subtitles.bladecraft.dodge":L["dodgeS"],"subtitles.bladecraft.draw":L["draw"],"subtitles.bladecraft.sheathe":L["sheathe"]})
         out(f"assets/bladecraft/lang/{lang}.json",d)

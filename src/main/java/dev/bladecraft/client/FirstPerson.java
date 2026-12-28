@@ -43,7 +43,18 @@ public final class FirstPerson {
             return;
         }
         if (event.getHand() == InteractionHand.OFF_HAND) {
-            if (item.bothHands()) event.setCanceled(true); // вторая рука занята мечом
+            if (item.isDual()) {
+                event.setCanceled(true); // парный клинок уже отрисован вручную
+                return;
+            }
+            if (item.isTwoHanded(player.getMainHandItem())) {
+                // Пустая рука подтягивается к рукояти для двуручного хвата.
+                PoseStack support = event.getPoseStack();
+                float supportSide = player.getMainArm() == HumanoidArm.RIGHT ? -1f : 1f;
+                support.translate(supportSide * 0.20f, -0.13f, -0.20f);
+                support.mulPose(Axis.XP.rotationDegrees(-22f));
+                support.mulPose(Axis.YP.rotationDegrees(supportSide * 18f));
+            }
             return;
         }
         if (event.getHand() != InteractionHand.MAIN_HAND) return;
@@ -55,10 +66,11 @@ public final class FirstPerson {
             float[] v = Anim.frame(swing.move.first(), swing.time(event.getPartialTick()));
             if (!swing.move.off() || swing.move.dual()) mainV = v;
             if (swing.move.off() || swing.move.dual()) offV = v;
-        } else if (item.isTwoHanded() && player.isUsingItem() && item.style().blockFirst() != null) {
+        } else if (item.isTwoHanded(player.getMainHandItem()) && player.isUsingItem()
+                && item.style().grip(true).blockFirst() != null) {
             float k = Mth.clamp((player.getTicksUsingItem() + event.getPartialTick()) / 4f, 0, 1);
             mainV = new float[6];
-            for (int i = 0; i < 6; i++) mainV[i] = item.style().blockFirst()[i] * k;
+            for (int i = 0; i < 6; i++) mainV[i] = item.style().grip(true).blockFirst()[i] * k;
         }
         PoseStack pose = event.getPoseStack();
         if (item.isDual()) {
@@ -73,6 +85,7 @@ public final class FirstPerson {
             pose.popPose();
         }
         float draw = item.sheathes() ? ClientCombat.drawProgress(player) : 1f;
+        if (item.isTwoHanded(player.getMainHandItem())) pose.translate(-side * 0.055f, 0.018f, -0.05f);
         if (draw < 1f) {
             pose.translate(0, 0.28f * (1f - draw), 0.18f * (1f - draw));
             pose.mulPose(Axis.XP.rotationDegrees(-32f * (1f - draw)));

@@ -24,6 +24,7 @@ public class StyleSwordItem extends SwordItem {
     public static final String ZANGETSU_WEIGHTED_CUT = "zangetsu_weighted_cut";
     public static final String RAPIER_PRECISE_LUNGE = "rapier_precise_lunge";
     public static final String TWINBLADES_CROSS_CUT = "twinblades_cross_cut";
+    private static final String GRIP_KEY = "bladecraft_two_handed";
     private final String style;
     private final boolean twoHanded, dual;
 
@@ -35,11 +36,22 @@ public class StyleSwordItem extends SwordItem {
     }
     public Styles.Style style() { return Styles.get(style); }
     public String styleId() { return style; }
-    /** Двуручный: вместо парирования ПКМ держит блок. */
+    /** Начальный хват типа оружия. */
     public boolean isTwoHanded() { return twoHanded; }
-    /** Парные клинки: второй клинок рисуется в левой руке. */
+    public boolean isTwoHanded(ItemStack stack) {
+        if (dual) return false;
+        CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        return tag.contains(GRIP_KEY) ? tag.getBoolean(GRIP_KEY) : twoHanded;
+    }
+    public void setTwoHanded(ItemStack stack, boolean value) {
+        if (dual) return;
+        CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        if (value == twoHanded) tag.remove(GRIP_KEY); else tag.putBoolean(GRIP_KEY, value);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+    }
     public boolean isDual() { return dual; }
     public boolean bothHands() { return twoHanded || dual; }
+    public boolean bothHands(ItemStack stack) { return isTwoHanded(stack) || dual; }
     public String ability(ItemStack stack, int slot) {
         CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
         return tag.getString("bladecraft_ability_" + (slot + 1));
@@ -71,14 +83,14 @@ public class StyleSwordItem extends SwordItem {
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        if (!twoHanded) return super.use(level, player, hand);
+        if (!isTwoHanded(player.getItemInHand(hand))) return super.use(level, player, hand);
         player.startUsingItem(hand);
         return InteractionResultHolder.consume(player.getItemInHand(hand));
     }
-    @Override public UseAnim getUseAnimation(ItemStack stack) { return twoHanded ? UseAnim.BLOCK : super.getUseAnimation(stack); }
-    @Override public int getUseDuration(ItemStack stack, LivingEntity entity) { return twoHanded ? 72000 : super.getUseDuration(stack, entity); }
+    @Override public UseAnim getUseAnimation(ItemStack stack) { return isTwoHanded(stack) ? UseAnim.BLOCK : super.getUseAnimation(stack); }
+    @Override public int getUseDuration(ItemStack stack, LivingEntity entity) { return isTwoHanded(stack) ? 72000 : super.getUseDuration(stack, entity); }
     @Override
     public boolean canPerformAction(ItemStack stack, ItemAbility ability) {
-        return (twoHanded && ability == ItemAbilities.SHIELD_BLOCK) || super.canPerformAction(stack, ability);
+        return (isTwoHanded(stack) && ability == ItemAbilities.SHIELD_BLOCK) || super.canPerformAction(stack, ability);
     }
 }
