@@ -39,8 +39,18 @@ jobs:
           gradle-version: "9.2.1"
       - name: Build mod
         run: gradle build
+      - name: Package full source project and JAR
+        shell: bash
+        run: |
+          mkdir -p package/Bladecraft-1.5.3/build/libs
+          rsync -a --exclude='.git/' --exclude='.gradle/' --exclude='build/' --exclude='package/' --exclude='dist/' ./ package/Bladecraft-1.5.3/
+          cp build/libs/*.jar package/Bladecraft-1.5.3/build/libs/
+          cd package
+          zip -qr ../Bladecraft-1.5.3-full.zip Bladecraft-1.5.3
       - uses: actions/upload-artifact@v4
         with:
-          name: bladecraft-jar
-          path: build/libs/*.jar
+          name: bladecraft-full-build
+          path: |
+            build/libs/*.jar
+            Bladecraft-1.5.3-full.zip
           if-no-files-found: error
