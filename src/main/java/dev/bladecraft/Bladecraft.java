@@ -55,6 +55,7 @@ public class Bladecraft {
         BLOCK_ENTITY_TYPES.register(modBus);
         ITEMS.register("runic_forge", () -> new BlockItem(RUNIC_FORGE.get(), new Item.Properties()));
         ModSounds.register(modBus);
+        DungeonRuneLootModifier.register(modBus);
         TABS.register("main", () -> CreativeModeTab.builder()
                 .title(Component.translatable("itemGroup.bladecraft"))
                 .icon(() -> new ItemStack(KATANA.get()))
@@ -66,10 +67,6 @@ public class Bladecraft {
                     out.accept(TWINBLADES.get());
                     out.accept(STEEL.get());
                     out.accept(DASH_STRIKE.get());
-                    out.accept(SHORTSWORD_RUNE.get());
-                    out.accept(LONGSWORD_RUNE.get());
-                    out.accept(RAPIER_RUNE.get());
-                    out.accept(TWINBLADES_RUNE.get());
                     out.accept(RUNIC_FORGE.get());
                 }).build());
         TABS.register(modBus);

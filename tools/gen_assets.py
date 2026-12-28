@@ -70,6 +70,28 @@ def longsword():   # двуручный
     e += [sym(3.0,0.85,-1.5,26,"steel"), sym(0.3,1.0,-1.5,26,"edge",-1.38), sym(0.3,1.0,-1.5,26,"edge",1.38), sym(0.8,0.98,7,24,"dark")]
     for y,w,h in ((26,2.7,1.5),(27.5,2.1,1.5),(29,1.4,1.4),(30.4,0.65,1.1)): e.append(sym(w,0.65,y,y+h,"steel"))
     return e
+def zangetsu():
+    # Zangetsu по присланной геометрии: широкое чёрное лезвие, смещённая кромка,
+    # длинная рукоять с тремя металлическими кольцами и скошенный кончик.
+    e=[
+        # Рукоять и навершие
+        box(7.05,-10.2,7.18,8.95,-8.4,8.82,"dark"),
+        box(6.72,-8.4,7.22,9.28,0,8.78,"black"),
+        box(6.42,-7.2,7.05,9.58,-6.0,8.95,"iron"),
+        box(6.42,-4.4,7.05,9.58,-3.2,8.95,"iron"),
+        box(6.42,-1.6,7.05,9.58,-0.4,8.95,"iron"),
+        # Широкое чёрное лезвие
+        box(3.75,0,7.625,12.25,18.2,8.375,"black"),
+        # Холодная кромка по одной стороне и тонкий алый желоб
+        box(3.75,0.2,7.55,5.45,17.4,8.45,"steel"),
+        box(5.65,0.5,7.52,6.00,16.0,8.48,"dark"),
+        box(7.2,1.0,7.50,7.48,15.8,8.50,"red"),
+        # Кончик клинка с наклоном, как в исходной геометрии
+        box(3.75,18.2,7.625,12.25,22.4,8.375,"black",("z",-22,(8,18.2,8))),
+        box(3.75,18.3,7.55,5.45,21.8,8.45,"steel",("z",-22,(8,18.2,8)))
+    ]
+    return e
+
 def rapier():
     e=[sym(1.8,1.8,-3.8,-2.2,"gold"), sym(1.1,1.1,-2.2,4,"red"), sym(7.5,0.8,4,4.8,"gold"),
        sym(3.6,3.6,4.8,5.4,"gold")]
@@ -93,11 +115,11 @@ def twinblades():  # один клинок пары; в игре рисуетс�
         y += 2.6
     e += [sym(1.6,0.5,13.9,15.0,"edge",-1.0), sym(0.8,0.4,15.0,16.0,"edge",-1.4)]
     return e
-SWORDS={"katana":katana,"shortsword":shortsword,"longsword":longsword,"rapier":rapier,"twinblades":twinblades}
+SWORDS={"katana":katana,"shortsword":shortsword,"longsword":longsword,"zangetsu":zangetsu,"rapier":rapier,"twinblades":twinblades}
 EXTRA_MODELS={"katana_sheathed":katana_sheathed,"katana_scabbard":katana_scabbard}
-GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"rapier":1.0,"twinblades":-1.0}
-HAND_SCALE={"katana":0.85,"shortsword":0.85,"longsword":0.72,"rapier":0.85,"twinblades":0.85}
-FIRST_SCALE={"katana":0.6,"shortsword":0.6,"longsword":0.5,"rapier":0.6,"twinblades":0.6}
+GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"zangetsu":-5.0,"rapier":1.0,"twinblades":-1.0}
+HAND_SCALE={"katana":0.85,"shortsword":0.85,"longsword":0.72,"zangetsu":0.72,"rapier":0.85,"twinblades":0.85}
+FIRST_SCALE={"katana":0.6,"shortsword":0.6,"longsword":0.5,"zangetsu":0.5,"rapier":0.6,"twinblades":0.6}
 
 def ymax_of(els): return max(e["to"][1] for e in els), min(e["from"][1] for e in els)
 def Rxyz(rx,ry,rz):
@@ -193,6 +215,8 @@ def build_moves():
       None,
       {"mode":"back","t":[0,4.2,3.6],"r":[R_("z",-32)],"s":0.5},
       block=pose([-100,-18,10],[-100,28,-5],0), block_first=[-0.12,0.32,-0.1,-20,20,12])
+    # Zangetsu — отдельный двуручный стиль с тем же набором базовых приёмов.
+    zangetsu_s=json.loads(json.dumps(long_s))
 
     # ---- рапира ----
     RG=([-70,-10,0],[25,0,-35],35,-50)
@@ -215,24 +239,45 @@ def build_moves():
     TP=([-95,-35,10],[-95,35,-10],0)
     twin_s=style([60,235,200],TG,[m1,mirror_move(m1),m3,mirror_move(m3),m5],twin_h,
       parry_move(13,TG,TP,0,[-0.25,0.3,-0.2,-30,25,25]), carry_hand())
-    return {"katana":katana_s,"shortsword":short_s,"longsword":long_s,"rapier":rapier_s,"twinblades":twin_s}
+    return {"katana":katana_s,"shortsword":short_s,"longsword":long_s,"zangetsu":zangetsu_s,"rapier":rapier_s,"twinblades":twin_s}
 
-LANG={"ru_ru":{"katana":"Катана","shortsword":"Короткий меч","longsword":"Длинный меч (двуручный)","rapier":"Рапира","twinblades":"Парные клинки","steel":"Сталь","ground_slam":"Руна двуручного меча: удар по земле","dash_strike":"Руна стремительного удара (катана)","forge":"Руническая кузница","ability":"Способность","ability_second":"Вторая способность","forge_weapon":"Оружие","forge_rune":"Руна","forge_result":"Результат","forge_ready":"Руна вплавлена!","forge_mismatch":"Эта руна не подходит к мечу","forge_waiting":"Помести вторую часть","forge_instructions":"Меч + его руна = пробуждённый клинок","katana_rune":"Руна катаны","shortsword_rune":"Руна короткого меча","longsword_rune":"Руна длинного меча","rapier_rune":"Руна рапиры","twinblades_rune":"Руна парных клинков",
-   "tab":"Bladecraft: клинки","heavy":"Сильная атака","dodge":"Уклонение","cat":"Bladecraft","swing":"Взмах клинка","hit":"Удар клинком","parry":"Парирование","dodgeS":"Уклонение","draw":"Клинок достают","sheathe":"Клинок убирают"},
- "en_us":{"katana":"Katana","shortsword":"Shortsword","longsword":"Longsword (two-handed)","rapier":"Rapier","twinblades":"Twin Blades",
-   "tab":"Bladecraft","heavy":"Heavy attack","dodge":"Dodge","cat":"Bladecraft","swing":"Blade swings","hit":"Blade hits","parry":"Parry","dodgeS":"Dodge","draw":"Blade drawn","sheathe":"Blade sheathed","steel":"Steel","ground_slam":"Two-Handed Rune: Ground Slam","dash_strike":"Dash Strike Rune (Katana)","forge":"Runic Forge","ability":"Ability","ability_second":"Second ability","forge_weapon":"Weapon","forge_rune":"Rune","forge_result":"Result","forge_ready":"Rune bound!","forge_mismatch":"This rune does not match the sword","forge_waiting":"Insert the other piece","forge_instructions":"Sword + matching rune = awakened blade","katana_rune":"Katana Rune","shortsword_rune":"Shortsword Rune","longsword_rune":"Longsword Rune","rapier_rune":"Rapier Rune","twinblades_rune":"Twin Blades Rune"}}
+LANG={
+ "ru_ru":{
+   "katana":"Катана","shortsword":"Короткий меч","longsword":"Длинный меч (двуручный)","zangetsu":"Зангецу","rapier":"Рапира","twinblades":"Парные клинки",
+   "steel":"Сталь","ground_slam":"Руна удара по земле","dash_strike":"Руна стремительного удара",
+   "forge":"Руническая кузница","ability":"Способность","ability_second":"Вторая способность",
+   "forge_weapon":"Оружие","forge_rune":"Руна","forge_result":"Результат","forge_ready":"Руна вплавлена!",
+   "forge_mismatch":"Эта руна не подходит к мечу","forge_waiting":"Помести вторую часть",
+   "forge_instructions":"Меч + руна способности = пробуждённый клинок",
+   "katana_rune":"Руна стремительного удара","shortsword_rune":"Руна стремительного удара",
+   "longsword_rune":"Руна удара по земле","rapier_rune":"Руна стремительного удара",
+   "twinblades_rune":"Руна стремительного удара",
+   "tab":"Bladecraft: клинки","heavy":"Сильная атака","dodge":"Уклонение","cat":"Bladecraft",
+   "swing":"Взмах клинка","hit":"Удар клинком","parry":"Парирование","dodgeS":"Уклонение",
+   "draw":"Клинок достают","sheathe":"Клинок убирают"
+ },
+ "en_us":{
+   "katana":"Katana","shortsword":"Shortsword","longsword":"Longsword (two-handed)","zangetsu":"Zangetsu","rapier":"Rapier","twinblades":"Twin Blades",
+   "steel":"Steel","ground_slam":"Ground Slam Rune","dash_strike":"Dash Strike Rune",
+   "forge":"Runic Forge","ability":"Ability","ability_second":"Second ability",
+   "forge_weapon":"Weapon","forge_rune":"Ability rune","forge_result":"Result","forge_ready":"Rune bound!",
+   "forge_mismatch":"This rune does not match the sword","forge_waiting":"Insert the other piece",
+   "forge_instructions":"Sword + ability rune = awakened blade",
+   "katana_rune":"Dash Strike Rune","shortsword_rune":"Dash Strike Rune",
+   "longsword_rune":"Ground Slam Rune","rapier_rune":"Dash Strike Rune",
+   "twinblades_rune":"Dash Strike Rune",
+   "tab":"Bladecraft","heavy":"Heavy attack","dodge":"Dodge","cat":"Bladecraft",
+   "swing":"Blade swings","hit":"Blade hits","parry":"Parry","dodgeS":"Dodge",
+   "draw":"Blade drawn","sheathe":"Blade sheathed"
+}}
+
 RECIPES={"katana":([" LS","LSL","PL "],{"L":"leather","S":"bladecraft:steel","P":"stick"}),
  "shortsword":([" S "," S "," P "],{"S":"bladecraft:steel","P":"stick"}),
  "longsword":([" S "," S "," I "],{"S":"bladecraft:steel","I":"iron_sword"}),
+ "zangetsu":(["SDS"," S "," I "],{"S":"bladecraft:steel","D":"diamond","I":"stick"}),
  "rapier":(["  S"," SI","PI "],{"S":"bladecraft:steel","I":"iron_ingot","P":"stick"}),
  "twinblades":(["S S","S S","P P"],{"S":"bladecraft:steel","P":"stick"}),
- "steel":([" C "," I "," C "],{"I":"iron_ingot","C":"coal"}),
- "dash_strike_rune":([" A ","SLS"," G "],{"A":"amethyst_shard","S":"bladecraft:steel","L":"leather","G":"gold_nugget"}),
- "ground_slam_rune":(["DOD","SAS"," G "],{"D":"diamond","O":"obsidian","S":"bladecraft:steel","A":"amethyst_shard","G":"gold_ingot"}),
- "shortsword_rune":([" E "," S "," I "],{"E":"emerald","S":"bladecraft:steel","I":"iron_nugget"}),
- "longsword_rune":([" D ","SGS"," G "],{"D":"diamond","S":"bladecraft:steel","G":"gold_nugget"}),
- "rapier_rune":([" L ","CSC"," I "],{"L":"lapis_lazuli","C":"copper_ingot","S":"bladecraft:steel","I":"iron_nugget"}),
- "twinblades_rune":(["R R"," S ","G G"],{"R":"redstone","S":"bladecraft:steel","G":"gold_nugget"})}
+ "steel":([" C "," I "," C "],{"I":"iron_ingot","C":"coal"})}
 
 if __name__=="__main__":
     img=Image.new("RGBA",(16,16),(0,0,0,0))

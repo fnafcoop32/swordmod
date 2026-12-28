@@ -45,7 +45,8 @@ public final class CarryLayer extends RenderLayer<AbstractClientPlayer, PlayerMo
         }
         pose.scale(c.s(), -c.s(), -c.s()); // в пространстве слоя ось Y смотрит вниз
         // В модели рукоять находится ниже клинка; разворачиваем переносимый длинный меч рукоятью вверх
-        if (item.styleId().equals("longsword")) pose.mulPose(Axis.ZP.rotationDegrees(180));
+        if (item.styleId().equals("longsword") || item.styleId().equals("zangetsu"))
+            pose.mulPose(Axis.ZP.rotationDegrees(180));
         if (katana) {
             mc.getItemRenderer().render(stack, ItemDisplayContext.NONE, false, pose, buffers, light, OverlayTexture.NO_OVERLAY,
                     mc.getModelManager().getModel(drawn ? SCABBARD : SHEATHED));
