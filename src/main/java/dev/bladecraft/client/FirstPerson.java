@@ -66,12 +66,28 @@ public final class FirstPerson {
                 support.mulPose(Axis.YP.rotationDegrees(supportSide * 18f));
                 support.mulPose(Axis.ZP.rotationDegrees(supportSide * 12f));
             } else if (player.getOffhandItem().isEmpty()) {
-                // У свободной руки одноручного оружия естественное нижнее положение
-                // у корпуса; положительное Z раньше выталкивало кисть вперёд.
-                support.translate(supportSide * 0.02f, -0.34f, -0.06f);
-                support.mulPose(Axis.XP.rotationDegrees(-4f));
-                support.mulPose(Axis.YP.rotationDegrees(supportSide * 3f));
-                support.mulPose(Axis.ZP.rotationDegrees(supportSide * 3f));
+                ClientCombat.Swing swing = ClientCombat.get(player);
+                if (swing != null) {
+                    // Одноручный замах сопровождается естественным движением
+                    // свободной руки; амплитуда меньше ведущей, чтобы кисть
+                    // не пересекала клинок и не выглядела второй атакующей рукой.
+                    float[] main = Anim.frame(swing.move.first(), swing.time(event.getPartialTick()));
+                    float[] supportFrame = new float[] {
+                            -main[0] * 0.18f,
+                            main[1] * 0.30f - 0.025f,
+                            -main[2] * 0.22f,
+                            main[3] * 0.22f,
+                            -main[4] * 0.18f,
+                            -main[5] * 0.25f
+                    };
+                    apply(support, supportSide, supportFrame);
+                } else {
+                    // В покое рука остаётся расслабленной у корпуса.
+                    support.translate(supportSide * 0.02f, -0.34f, -0.06f);
+                    support.mulPose(Axis.XP.rotationDegrees(-4f));
+                    support.mulPose(Axis.YP.rotationDegrees(supportSide * 3f));
+                    support.mulPose(Axis.ZP.rotationDegrees(supportSide * 3f));
+                }
             }
             return;
         }
