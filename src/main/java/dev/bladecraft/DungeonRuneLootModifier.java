@@ -74,11 +74,12 @@ public final class DungeonRuneLootModifier extends LootModifier {
         if (chance <= 0.0f || context.getRandom().nextFloat() >= chance) return generatedLoot;
 
         // Each drop is bound to one weapon style; no generic ability runes are generated.
-        Item rune = switch (context.getRandom().nextInt(5)) {
+        Item rune = switch (context.getRandom().nextInt(6)) {
             case 0 -> Bladecraft.KATANA_RUNE.get();
             case 1 -> Bladecraft.SHORTSWORD_RUNE.get();
             case 2 -> Bladecraft.LONGSWORD_RUNE.get();
-            case 3 -> Bladecraft.RAPIER_RUNE.get();
+            case 3 -> Bladecraft.ZANGETSU_RUNE.get();
+            case 4 -> Bladecraft.RAPIER_RUNE.get();
             default -> Bladecraft.TWINBLADES_RUNE.get();
         };
         generatedLoot.add(new ItemStack(rune));
