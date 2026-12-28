@@ -182,43 +182,10 @@ public final class AbilityAnimations {
     public static void applyWeaponMotion(Player player, HumanoidArm arm, PoseStack pose) {
         if (!(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
 
-        ClientCombat.Swing swing = ClientCombat.get(player);
-        if (swing != null && !swing.move.third().isEmpty()) {
-            Styles.Pose current = ClientCombat.pose(player, item);
-            if (current != null) {
-                Styles.Pose first = swing.move.third().get(0);
-                boolean leadingHand = arm == player.getMainArm();
-                float[] now = leadingHand ? current.r() : current.l();
-                float[] base = leadingHand ? first.r() : first.l();
-                float dx = now[0] - base[0];
-                float dy = now[1] - base[1];
-                float dz = now[2] - base[2];
-
-                float travel = Math.min(1.0f,
-                        (Math.abs(dx) * 0.84f + Math.abs(dy) * 0.72f + Math.abs(dz) * 0.66f) / 76.0f);
-                // Weapon classes have different mass and reach; a rapier thrusts
-                // furthest, while Zangetsu carries more weight and a slower arc.
-                float reach = switch (item.styleId()) {
-                    case "rapier" -> 0.82f;
-                    case "zangetsu" -> 0.68f;
-                    case "longsword" -> 0.60f;
-                    case "twinblades" -> 0.54f;
-                    case "katana" -> 0.52f;
-                    default -> 0.46f;
-                };
-                float side = Math.max(-0.15f, Math.min(0.15f, -dy * 0.0038f * travel));
-                float lift = Math.max(-0.12f, Math.min(0.12f, dx * 0.0028f * travel));
-                float forward = reach * travel;
-                if (item.styleId().equals("zangetsu")) lift += 0.06f * travel;
-
-                pose.translate(side, lift, -forward);
-                pose.mulPose(Axis.YP.rotationDegrees(-dy * 0.19f * travel));
-                pose.mulPose(Axis.ZP.rotationDegrees(dz * 0.22f * travel));
-                float wrist = leadingHand ? current.w() : current.w2();
-                pose.mulPose(Axis.XP.rotationDegrees(wrist * 0.45f));
-                return;
-            }
-        }
+        // Меч должен оставаться привязанным к кисти во время атаки.
+        // PAL уже анимирует плечо, предплечье и кисть; второй независимый сдвиг
+        // предмета отрывает длинные клинки от руки, особенно в длинных дуговых атаках.
+        if (ClientCombat.get(player) != null) return;
 
         // For draw, sheathe and other standalone clips use PAL's fully resolved
         // transform rather than raw AdvancedPlayerAnimBone fields.
