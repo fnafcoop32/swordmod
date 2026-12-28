@@ -169,11 +169,19 @@ public final class ClientCombat {
     }
 
     public static void remoteGrip(int entityId, boolean twoHanded) {
-        var level = Minecraft.getInstance().level;
+        var mc = Minecraft.getInstance();
+        var level = mc.level;
         if (level == null || !(level.getEntity(entityId) instanceof Player player)
                 || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item) || item.isDual()) return;
+        boolean visible = !item.sheathes() || isDrawn(player);
         item.setTwoHanded(player.getMainHandItem(), twoHanded);
-        AbilityAnimations.playGripChange(player, item.styleId(), twoHanded);
+        if (player == mc.player) {
+            comboNext = 0;
+            comboTimer = 0;
+            parryCooldown = 0;
+            queued = 0;
+        }
+        if (visible) AbilityAnimations.playGripChange(player, item.styleId(), twoHanded);
     }
 
     public static void remoteDodge(int entityId, float dx, float dz) {
