@@ -58,9 +58,10 @@ public abstract class ItemInHandLayerMixin {
                                   PoseStack pose, MultiBufferSource buffers, int light, CallbackInfo ci) {
         if (!(entity instanceof Player player) || !(stack.getItem() instanceof StyleSwordItem item)) return;
         if (AbilityAnimations.isPlaying(player)) {
-            // PAL animates the arms and held-item bones; only retain the katana's static blade-facing correction.
+            // Keep the katana's blade-facing correction, then apply the independent animated weapon pivot.
             if (item.styleId().equals("katana") && arm == player.getMainArm())
                 pose.mulPose(Axis.YP.rotationDegrees(180));
+            AbilityAnimations.applyWeaponMotion(player, arm, pose);
             return;
         }
         Styles.Pose p = ClientCombat.pose(player, item);

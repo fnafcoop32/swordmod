@@ -1,5 +1,7 @@
 package dev.bladecraft.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import com.zigythebird.playeranim.animation.PlayerAnimationController;
 import com.zigythebird.playeranim.api.PlayerAnimationAccess;
 import com.zigythebird.playeranim.api.PlayerAnimationFactory;
@@ -37,6 +39,9 @@ public final class AbilityAnimations {
                             player,
                             (animationController, state, setter) -> PlayState.STOP
                     );
+                    // Independent item pivots: the player's arm and the weapon are animated separately.
+                    controller.registerPlayerAnimBone("bladecraft_right_weapon");
+                    controller.registerPlayerAnimBone("bladecraft_left_weapon");
                     controller.setFirstPersonModeHandler(animationController ->
                             animationController.isActive()
                                     ? FirstPersonMode.THIRD_PERSON_MODEL
@@ -129,6 +134,27 @@ public final class AbilityAnimations {
             case 7 -> trigger(player, "twinblades_technique");
             default -> { }
         }
+    }
+
+    /**
+     * Applies Bladecraft's dedicated held-weapon pivot at the item render point.
+     * PAL animates the arms; this second transform gives the blade its own inertia,
+     * follow-through and rapier thrust rather than leaving the item as a rigid prop.
+     */
+    public static void applyWeaponMotion(Player player, HumanoidArm arm, PoseStack pose) {
+        PlayerAnimationController controller = controller(player);
+        if (controller == null || !controller.isActive()) return;
+
+        String boneName = arm == HumanoidArm.RIGHT
+                ? "bladecraft_right_weapon" : "bladecraft_left_weapon";
+        var bone = controller.getBone(boneName);
+        if (bone == null) return;
+
+        pose.translate(bone.position.x / 16.0f, -bone.position.y / 16.0f, bone.position.z / 16.0f);
+        if (bone.rotation.y != 0.0f) pose.mulPose(Axis.ZP.rotation(-bone.rotation.y));
+        if (bone.rotation.z != 0.0f) pose.mulPose(Axis.YP.rotation(-bone.rotation.z));
+        if (bone.rotation.x != 0.0f) pose.mulPose(Axis.XP.rotation(-bone.rotation.x));
+        pose.scale(bone.scale.x, bone.scale.y, bone.scale.z);
     }
 
     public static boolean isPlaying(Player player) {

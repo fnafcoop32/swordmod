@@ -12,10 +12,13 @@ PALETTE = {"steel":(112,119,128),"edge":(190,197,204),"dark":(48,50,58),"gold":(
  "lacquer":(30,24,34),"lacq_hi":(74,55,82),"bronze":(112,76,42),"pearl":(190,185,170),"iron":(82,88,96),"teal":(28,88,78)}
 NAMES = list(PALETTE); assert len(NAMES) <= 16
 
-def box(x0,y0,z0,x1,y1,z1,color,rot=None):
-    i = NAMES.index(color); u, v = (i%4)*4+1, (i//4)*4+1
+def box(x0,y0,z0,x1,y1,z1,color,rot=None,uv_size=2):
+    i = NAMES.index(color)
+    tile_x, tile_y = (i%4)*4, (i//4)*4
+    inset = (4-uv_size)//2
+    u, v = tile_x+inset, tile_y+inset
     e = {"from":[x0,y0,z0],"to":[x1,y1,z1],
-         "faces":{f:{"uv":[u,v,u+2,v+2],"texture":"#p"} for f in ("north","south","east","west","up","down")}}
+         "faces":{f:{"uv":[u,v,u+uv_size,v+uv_size],"texture":"#p"} for f in ("north","south","east","west","up","down")}}
     if rot: e["rotation"] = {"axis":rot[0],"angle":rot[1],"origin":list(rot[2])}
     return e
 def sym(w,t,y0,y1,color,dx=0):
@@ -71,24 +74,26 @@ def longsword():   # двуручный
     for y,w,h in ((26,2.7,1.5),(27.5,2.1,1.5),(29,1.4,1.4),(30.4,0.65,1.1)): e.append(sym(w,0.65,y,y+h,"steel"))
     return e
 def zangetsu():
-    # Zangetsu по присланной геометрии: широкое чёрное лезвие, смещённая кромка,
-    # длинная рукоять с тремя металлическими кольцами и скошенный кончик.
+    # Отдельная UV-развёртка и текстура Зангецу: широкое матовое чёрное лезвие,
+    # холодная полированная кромка, бордовый желоб и стальные кольца рукояти.
+    def zbox(x0,y0,z0,x1,y1,z1,color,rot=None):
+        return box(x0,y0,z0,x1,y1,z1,color,rot,uv_size=4)
     e=[
         # Рукоять и навершие
-        box(7.05,-10.2,7.18,8.95,-8.4,8.82,"dark"),
-        box(6.72,-8.4,7.22,9.28,0,8.78,"black"),
-        box(6.42,-7.2,7.05,9.58,-6.0,8.95,"iron"),
-        box(6.42,-4.4,7.05,9.58,-3.2,8.95,"iron"),
-        box(6.42,-1.6,7.05,9.58,-0.4,8.95,"iron"),
+        zbox(7.05,-10.2,7.18,8.95,-8.4,8.82,"dark"),
+        zbox(6.72,-8.4,7.22,9.28,0,8.78,"black"),
+        zbox(6.42,-7.2,7.05,9.58,-6.0,8.95,"iron"),
+        zbox(6.42,-4.4,7.05,9.58,-3.2,8.95,"iron"),
+        zbox(6.42,-1.6,7.05,9.58,-0.4,8.95,"iron"),
         # Широкое чёрное лезвие
-        box(3.75,0,7.625,12.25,18.2,8.375,"black"),
+        zbox(3.75,0,7.625,12.25,18.2,8.375,"black"),
         # Холодная кромка по одной стороне и тонкий алый желоб
-        box(3.75,0.2,7.55,5.45,17.4,8.45,"steel"),
-        box(5.65,0.5,7.52,6.00,16.0,8.48,"dark"),
-        box(7.2,1.0,7.50,7.48,15.8,8.50,"red"),
+        zbox(3.75,0.2,7.55,5.45,17.4,8.45,"steel"),
+        zbox(5.65,0.5,7.52,6.00,16.0,8.48,"dark"),
+        zbox(7.2,1.0,7.50,7.48,15.8,8.50,"red"),
         # Кончик клинка с наклоном, как в исходной геометрии
-        box(3.75,18.2,7.625,12.25,22.4,8.375,"black",("z",-22,(8,18.2,8))),
-        box(3.75,18.3,7.55,5.45,21.8,8.45,"steel",("z",-22,(8,18.2,8)))
+        zbox(3.75,18.2,7.625,12.25,22.4,8.375,"black",("z",-22,(8,18.2,8))),
+        zbox(3.75,18.3,7.55,5.45,21.8,8.45,"steel",("z",-22,(8,18.2,8)))
     ]
     return e
 
@@ -257,7 +262,9 @@ def _pal_mirror_frames(frames):
     swap = {
         "right_arm": "left_arm", "left_arm": "right_arm",
         "right_item": "left_item", "left_item": "right_item",
-        "right_leg": "left_leg", "left_leg": "right_leg"
+        "right_leg": "left_leg", "left_leg": "right_leg",
+        "bladecraft_right_weapon": "bladecraft_left_weapon",
+        "bladecraft_left_weapon": "bladecraft_right_weapon"
     }
     mirrored = []
     for time, source in frames:
@@ -300,7 +307,74 @@ def _pal_pack_clip(length, frames):
             bones[bone] = channels
     return {"animation_length": round(float(length), 4), "loop": False, "bones": bones}
 
+
+def _pal_clamp(value, low, high):
+    return round(max(low, min(high, float(value))), 3)
+
+def _pal_weapon_follow(frames, animation_name):
+    """Animate the held weapon as its own prop, not just the player's hand.
+
+    PAL's vanilla arm bones and the held-item pivot are separate transforms. The
+    custom Bladecraft prop pivots below add the weapon's inertia/follow-through
+    directly at the item render point. Existing right_item/left_item wrist keys
+    are migrated into these pivots so there is exactly one item-space transform.
+    """
+    if not frames:
+        return frames
+    style_name = next((name for name in SWORDS if animation_name == name or animation_name.startswith(name + "_")), "")
+    strength = {
+        "katana": 0.28, "shortsword": 0.24, "longsword": 0.31,
+        "zangetsu": 0.38, "rapier": 0.22, "twinblades": 0.30
+    }.get(style_name, 0.26)
+    is_rapier = style_name == "rapier"
+    is_zangetsu = style_name == "zangetsu"
+    is_twin = style_name == "twinblades"
+
+    first = frames[0][1]
+    base = {}
+    for side in ("right", "left"):
+        base[side] = list(first.get(side + "_arm", {}).get("rotation", [0.0, 0.0, 0.0]))
+
+    result = []
+    for time, source in frames:
+        frame = json.loads(json.dumps(source))
+        for side in ("right", "left"):
+            arm_rotation = frame.get(side + "_arm", {}).get("rotation", base[side])
+            delta = [float(arm_rotation[i]) - float(base[side][i]) for i in range(3)]
+            wrist = frame.get(side + "_item", {}).get("rotation", [0.0, 0.0, 0.0])
+            movement = min(1.0, (abs(delta[0]) * 0.70 + abs(delta[1]) * 0.65 + abs(delta[2]) * 0.55) / 112.0)
+
+            rotation = [
+                _pal_clamp(delta[0] * strength * 0.55 + float(wrist[0]) * 0.65, -52, 52),
+                _pal_clamp(delta[1] * strength * 0.50 + float(wrist[1]) * 0.35, -42, 42),
+                _pal_clamp(delta[2] * strength * 0.72 + float(wrist[2]) * 0.45, -48, 48)
+            ]
+            pos_x = _pal_clamp(-delta[1] * 0.025, -2.5, 2.5)
+            pos_y = _pal_clamp(delta[0] * 0.012, -1.6, 1.6)
+            pos_z = -2.8 * movement
+            if is_rapier:
+                # A visibly extended point at the end of the hand's thrust.
+                thrust = min(1.0, (abs(delta[0]) * 0.75 + abs(delta[1]) * 0.35) / 52.0)
+                pos_z = -7.0 * thrust
+            elif is_zangetsu:
+                # The oversized blade lags behind the wrists and dips through impact.
+                pos_z = -4.2 * movement
+                pos_y += 2.0 * movement
+            elif is_twin:
+                pos_z = -3.8 * movement
+
+            frame["bladecraft_" + side + "_weapon"] = {
+                "rotation": rotation,
+                "position": [_pal_clamp(pos_x, -3, 3), _pal_clamp(pos_y, -2.5, 2.5), _pal_clamp(pos_z, -8, 0)]
+            }
+        # Do not let PAL's generic item pivots apply a second transform.
+        frame.pop("right_item", None)
+        frame.pop("left_item", None)
+        result.append((time, frame))
+    return result
+
 def _pal_add_pair(animations, name, length, frames):
+    frames = _pal_weapon_follow(frames, name)
     animations[name] = _pal_pack_clip(length, frames)
     animations[name + "_left"] = _pal_pack_clip(length, _pal_mirror_frames(frames))
 
@@ -643,10 +717,46 @@ if __name__=="__main__":
             for y in range(4): img.putpixel(((i%4)*4+x,(i//4)*4+y),PALETTE[n]+(255,))
     os.makedirs(os.path.join(ROOT,"assets/bladecraft/textures/item"),exist_ok=True)
     img.save(os.path.join(ROOT,"assets/bladecraft/textures/item/palette.png"))
+
+    # Zangetsu owns a separate textured 16x16 material atlas. Each 4x4 swatch
+    # gives its faces a real pixel grain instead of sharing the flat global palette.
+    ztex=Image.new("RGBA",(16,16),(0,0,0,255))
+    z_patterns={
+      "steel":[[72,91,111,148],[98,125,151,186],[82,108,136,172],[58,79,105,145]],
+      "edge":[[154,174,194,225],[185,205,222,244],[132,159,184,220],[110,142,171,211]],
+      "dark":[[23,26,32,40],[29,34,41,49],[19,23,29,37],[13,17,23,31]],
+      "red":[[53,13,20,35],[78,19,27,42],[45,10,17,31],[29,8,14,24]],
+      "black":[[5,7,10,15],[9,12,16,22],[6,9,13,18],[3,5,8,12]],
+      "iron":[[43,51,61,78],[65,76,88,111],[47,58,70,91],[30,39,50,68]]
+    }
+    for i,name in enumerate(NAMES):
+        base=PALETTE[name]
+        x0,y0=(i%4)*4,(i//4)*4
+        pattern=z_patterns.get(name)
+        for py in range(4):
+            for px in range(4):
+                if pattern:
+                    shade=pattern[py][px]
+                    factor=shade/max(1,max(base))
+                    rgb=tuple(max(0,min(255,int(c*factor*1.35))) for c in base)
+                else:
+                    rgb=base
+                ztex.putpixel((x0+px,y0+py),rgb+(255,))
+    # Thin, deliberately placed specular lines make the Zangetsu blade readable
+    # at Minecraft's normal third-person render scale.
+    for xy,color in [((4,8),(100,112,128,255)),((5,8),(125,141,160,255)),
+                     ((6,8),(177,194,210,255)),((7,8),(224,233,241,255)),
+                     ((5,10),(23,28,37,255)),((6,11),(33,12,20,255)),
+                     ((4,3),(20,23,29,255)),((5,4),(27,31,39,255)),
+                     ((10,13),(86,97,111,255)),((11,13),(118,132,147,255))]:
+        ztex.putpixel(xy,color)
+    ztex.save(os.path.join(ROOT,"assets/bladecraft/textures/item/zangetsu.png"))
+
     for n,fn in SWORDS.items():
         els=fn()
         assert all(-16<=c<=32 for e in els for c in e["from"]+e["to"]),n
-        out(f"assets/bladecraft/models/item/{n}.json",{"gui_light":"front","textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":els,"display":display(n,els)})
+        texture="bladecraft:item/zangetsu" if n=="zangetsu" else "bladecraft:item/palette"
+        out(f"assets/bladecraft/models/item/{n}.json",{"gui_light":"front","textures":{"p":texture,"particle":texture},"elements":els,"display":display(n,els)})
     for n,fn in EXTRA_MODELS.items():
         out(f"assets/bladecraft/models/item/{n}.json",{"textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":fn()})
     moves = build_moves()
