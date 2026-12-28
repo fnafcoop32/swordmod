@@ -18,6 +18,12 @@ import net.neoforged.neoforge.common.ItemAbility;
 public class StyleSwordItem extends SwordItem {
     public static final String GROUND_SLAM = "ground_slam";
     public static final String DASH_STRIKE = "dash_strike";
+    public static final String KATANA_IAI_CUT = "katana_iai_cut";
+    public static final String SHORTSWORD_COUNTERSTEP = "shortsword_counterstep";
+    public static final String LONGSWORD_RISING_CUT = "longsword_rising_cut";
+    public static final String ZANGETSU_WEIGHTED_CUT = "zangetsu_weighted_cut";
+    public static final String RAPIER_PRECISE_LUNGE = "rapier_precise_lunge";
+    public static final String TWINBLADES_CROSS_CUT = "twinblades_cross_cut";
     private final String style;
     private final boolean twoHanded, dual;
 

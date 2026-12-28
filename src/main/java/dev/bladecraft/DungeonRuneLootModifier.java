@@ -73,10 +73,15 @@ public final class DungeonRuneLootModifier extends LootModifier {
         float chance = DUNGEON_CHANCES.getOrDefault(tableId, 0.0f);
         if (chance <= 0.0f || context.getRandom().nextFloat() >= chance) return generatedLoot;
 
-        // Dash Strike is the more common rune; Ground Slam is a little rarer.
-        Item rune = context.getRandom().nextFloat() < 0.62f
-                ? Bladecraft.DASH_STRIKE.get()
-                : Bladecraft.GROUND_SLAM.get();
+        // Each drop is bound to one weapon style; no generic ability runes are generated.
+        Item rune = switch (context.getRandom().nextInt(6)) {
+            case 0 -> Bladecraft.KATANA_RUNE.get();
+            case 1 -> Bladecraft.SHORTSWORD_RUNE.get();
+            case 2 -> Bladecraft.LONGSWORD_RUNE.get();
+            case 3 -> Bladecraft.ZANGETSU_RUNE.get();
+            case 4 -> Bladecraft.RAPIER_RUNE.get();
+            default -> Bladecraft.TWINBLADES_RUNE.get();
+        };
         generatedLoot.add(new ItemStack(rune));
         return generatedLoot;
     }

@@ -304,31 +304,36 @@ def _pal_add_pair(animations, name, length, frames):
     animations[name] = _pal_pack_clip(length, frames)
     animations[name + "_left"] = _pal_pack_clip(length, _pal_mirror_frames(frames))
 
-def _pal_move_frames(move):
+def _pal_move_frames(move, step_sign=1):
     frames = []
     duration = max(1.0, float(move["duration"]))
     keys = move["third"]
-    initial_r = keys[0]["r"]
-    initial_l = keys[0]["l"]
+    initial_r, initial_l = keys[0]["r"], keys[0]["l"]
+    hit_u = max(0.18, min(0.82, float(move["hit"]) / duration))
     for pose in keys:
         time = float(pose["t"])
-        phase = math.sin(math.pi * max(0.0, min(1.0, time / duration)))
+        u = max(0.0, min(1.0, time / duration))
+        if u <= hit_u:
+            support = math.sin((u / hit_u) * math.pi * 0.5)
+        else:
+            support = math.cos(((u - hit_u) / max(0.001, 1.0 - hit_u)) * math.pi * 0.5)
         r, l = pose["r"], pose["l"]
         body_yaw = float(pose.get("body", 0))
-        main_wrist = float(pose.get("w", 0))
-        off_wrist = float(pose.get("w2", 0))
-        # Small counter-step and torso follow-through keep the combat motion grounded.
+        main_wrist, off_wrist = float(pose.get("w", 0)), float(pose.get("w2", 0))
         drive = min(1.0, (abs(r[0] - initial_r[0]) + abs(l[0] - initial_l[0])) / 210.0)
+        # Lead foot drives into contact; the rear leg counterbalances and returns.
+        stride = (18.0 + 5.0 * drive) * support * (1 if step_sign >= 0 else -1)
+        rear = -stride * 0.68
         frames.append((time / 20.0, {
-            "body": {"position": [0, -0.25 * phase, 0]},
+            "body": {"position": [0, -0.52 * support, 0.14 * step_sign * support]},
             "torso": {"rotation": [0, body_yaw, 0]},
             "head": {"rotation": [0, -body_yaw * 0.16, 0]},
             "right_arm": {"rotation": r},
             "left_arm": {"rotation": l},
             "right_item": {"rotation": [main_wrist, 0, 0]},
             "left_item": {"rotation": [off_wrist, 0, 0]},
-            "right_leg": {"rotation": [-4.0 * drive, 0, -2.0 * drive]},
-            "left_leg": {"rotation": [4.0 * drive, 0, 2.0 * drive]}
+            "right_leg": {"rotation": [stride, 0, -5.0 * support * step_sign]},
+            "left_leg": {"rotation": [rear, 0, 4.0 * support * step_sign]}
         }))
     return frames
 
@@ -346,6 +351,28 @@ def _pal_pose(time, right_arm, left_arm, torso=(0, 0, 0), head=(0, 0, 0),
         "right_leg": {"rotation": list(right_leg)},
         "left_leg": {"rotation": list(left_leg)}
     })
+
+def _pal_footwork(frames, length, step_sign=1, intensity=1.0):
+    # Add a planted stance transfer to manually authored draw/sheathe choreography.
+    result = []
+    peak = 0.42
+    for time, source in frames:
+        u = max(0.0, min(1.0, float(time) / max(0.001, float(length))))
+        drive = math.sin((u / peak) * math.pi * 0.5) if u <= peak else math.cos(((u - peak) / (1.0 - peak)) * math.pi * 0.5)
+        pose = json.loads(json.dumps(source))
+        body = pose.setdefault("body", {})
+        pos = body.setdefault("position", [0.0, 0.0, 0.0])
+        pos[1] = round(float(pos[1]) - 0.36 * intensity * drive, 3)
+        pos[2] = round(float(pos[2]) + 0.10 * step_sign * intensity * drive, 3)
+        right = pose.setdefault("right_leg", {}).setdefault("rotation", [0.0, 0.0, 0.0])
+        left = pose.setdefault("left_leg", {}).setdefault("rotation", [0.0, 0.0, 0.0])
+        right[0] = round(float(right[0]) + step_sign * 19.0 * intensity * drive, 3)
+        right[2] = round(float(right[2]) - step_sign * 5.0 * intensity * drive, 3)
+        left[0] = round(float(left[0]) - step_sign * 13.0 * intensity * drive, 3)
+        left[2] = round(float(left[2]) + step_sign * 4.0 * intensity * drive, 3)
+        result.append((time, pose))
+    return result
+
 
 def _pal_iai_draw_combo():
     # 14 ticks total; server damage is scheduled on tick 6, exactly at the draw-cut contact.
@@ -435,13 +462,13 @@ def build_pal_animations(styles):
     animations = {}
     for style_name, style in styles.items():
         for index, move_data in enumerate(style["combo"]):
-            frames = _pal_move_frames(move_data)
+            frames = _pal_move_frames(move_data, 1 if index % 2 == 0 else -1)
             _pal_add_pair(animations, f"{style_name}_combo_{index}", move_data["duration"] / 20.0, frames)
         if style.get("heavy"):
-            frames = _pal_move_frames(style["heavy"])
+            frames = _pal_move_frames(style["heavy"], 1)
             _pal_add_pair(animations, f"{style_name}_heavy", style["heavy"]["duration"] / 20.0, frames)
         if style.get("parry"):
-            frames = _pal_move_frames(style["parry"])
+            frames = _pal_move_frames(style["parry"], -1)
             _pal_add_pair(animations, f"{style_name}_parry", style["parry"]["duration"] / 20.0, frames)
 
     # Direction-specific full-body PAL rolls replace the former RenderPlayerEvent transform.
@@ -475,27 +502,29 @@ def build_pal_animations(styles):
                 }))
             _pal_add_pair(animations, f"{style_name}_dodge_{direction}", 0.50, frames)
 
-    # Katana iai: grip at the left hip, stabilize the saya, draw over the shoulder,
-    # then cut across the target on the exact server hit frame (tick 6 / 0.30 s).
-    _pal_add_pair(animations, "katana_draw_combo_0", 0.70, _pal_iai_draw_combo())
-    _pal_add_pair(animations, "katana_draw_heavy", 1.10, _pal_iai_heavy())
-    _pal_add_pair(animations, "katana_draw_parry", 0.75, _pal_iai_parry())
-    _pal_add_pair(animations, "katana_draw", 0.56, [
+    # Katana draw: left hand braces the saya, right hand takes the hilt, pulls the
+    # blade clear, then the short iai cut lands on the server's tick-6 contact.
+    _pal_add_pair(animations, "katana_draw_combo_0", 0.70, _pal_footwork(_pal_iai_draw_combo(), 0.70, 1, 1.0))
+    _pal_add_pair(animations, "katana_draw_heavy", 1.10, _pal_footwork(_pal_iai_heavy(), 1.10, 1, 1.0))
+    _pal_add_pair(animations, "katana_draw_parry", 0.75, _pal_footwork(_pal_iai_parry(), 0.75, -1, 0.7))
+    katana_draw = [
         _pal_pose(0.00, (0,0,0), (0,0,0)),
-        _pal_pose(0.12, (-52,-26,-40), (-20,30,26), (-6,-12,0), (2,2,0)),
-        _pal_pose(0.28, (-110,-12,-28), (-45,35,20), (-10,-4,0), (0,0,0), (0,0,-25)),
-        _pal_pose(0.42, (-62,-22,-12), (-48,34,8), (0,8,0), (0,0,0)),
+        _pal_pose(0.10, (-35,-18,-25), (-14,24,20), (-3,-6,0), (0,-2,0), (0,0,-4), (0,0,-2)),
+        _pal_pose(0.20, (-78,-24,-40), (-28,34,28), (-8,-13,-2), (2,2,0), (0,0,-18), (0,0,-8)),
+        _pal_pose(0.34, (-115,-12,-24), (-46,34,20), (-9,-4,0), (1,0,0), (0,0,-28), (0,0,-10)),
+        _pal_pose(0.45, (-62,-18,-12), (-48,30,8), (0,8,0), (0,0,0)),
         _pal_pose(0.56, (-45,-25,0), (-50,40,0), (0,8,0))
-    ])
-    _pal_add_pair(animations, "katana_sheathe", 0.65, _pal_katana_sheathe())
+    ]
+    _pal_add_pair(animations, "katana_draw", 0.56, _pal_footwork(katana_draw, 0.56, 1, 0.75))
+    _pal_add_pair(animations, "katana_sheathe", 0.65, _pal_footwork(_pal_katana_sheathe(), 0.65, -1, 0.65))
 
-    # Back-carried blades have a separate extraction and return movement.
-    _pal_add_pair(animations, "longsword_draw", 0.70, _pal_back_draw())
-    _pal_add_pair(animations, "zangetsu_draw", 0.70, _pal_back_draw())
-    _pal_add_pair(animations, "longsword_draw_combo_0", 0.90, _pal_back_draw_combo())
-    _pal_add_pair(animations, "zangetsu_draw_combo_0", 0.90, _pal_back_draw_combo())
-    _pal_add_pair(animations, "longsword_draw_heavy", 1.70, _pal_back_draw_heavy())
-    _pal_add_pair(animations, "zangetsu_draw_heavy", 1.70, _pal_back_draw_heavy())
+    # Back-carried blades use a shoulder-led pull, weight transfer and controlled return.
+    _pal_add_pair(animations, "longsword_draw", 0.70, _pal_footwork(_pal_back_draw(), 0.70, 1, 0.65))
+    _pal_add_pair(animations, "zangetsu_draw", 0.70, _pal_footwork(_pal_back_draw(), 0.70, 1, 0.75))
+    _pal_add_pair(animations, "longsword_draw_combo_0", 0.90, _pal_footwork(_pal_back_draw_combo(), 0.90, 1, 0.9))
+    _pal_add_pair(animations, "zangetsu_draw_combo_0", 0.90, _pal_footwork(_pal_back_draw_combo(), 0.90, 1, 0.9))
+    _pal_add_pair(animations, "longsword_draw_heavy", 1.70, _pal_footwork(_pal_back_draw_heavy(), 1.70, 1, 1.0))
+    _pal_add_pair(animations, "zangetsu_draw_heavy", 1.70, _pal_footwork(_pal_back_draw_heavy(), 1.70, 1, 1.0))
     back_sheathe = [
         _pal_pose(0.00, (-55,-30,0), (-60,45,0), (0,10,0)),
         _pal_pose(0.16, (-92,-18,-20), (-72,32,18), (-8,-12,0), (2,3,0)),
@@ -503,8 +532,69 @@ def build_pal_animations(styles):
         _pal_pose(0.52, (-70,-22,-24), (-55,35,18), (-4,-4,0), (0,0,0)),
         _pal_pose(0.70, (0,0,0), (0,0,0))
     ]
-    _pal_add_pair(animations, "longsword_sheathe", 0.70, back_sheathe)
-    _pal_add_pair(animations, "zangetsu_sheathe", 0.70, back_sheathe)
+    _pal_add_pair(animations, "longsword_sheathe", 0.70, _pal_footwork(back_sheathe, 0.70, -1, 0.65))
+    _pal_add_pair(animations, "zangetsu_sheathe", 0.70, _pal_footwork(back_sheathe, 0.70, -1, 0.65))
+
+    # Six short and grounded techniques; no oversized blasts or custom VFX.
+    techniques = {
+        "katana_technique": (0.72, 1.0, [
+            _pal_pose(0.00, (-45,-25,0), (-50,40,0), (0,8,0)),
+            _pal_pose(0.08, (-34,-22,-28), (-16,28,23), (-4,-8,0), (0,-2,0), (0,0,-5), (0,0,-2)),
+            _pal_pose(0.18, (-82,-20,-42), (-34,34,27), (-9,-14,-2), (2,2,0), (0,0,-20), (0,0,-8)),
+            _pal_pose(0.29, (-132,-6,-22), (-48,34,18), (-12,-4,0), (1,0,0), (0,0,-10), (0,0,-4)),
+            _pal_pose(0.35, (18,16,16), (-30,22,10), (14,16,3), (6,-6,0), (0,0,78), (0,0,10)),
+            _pal_pose(0.48, (32,14,12), (-24,18,8), (8,6,1), (3,-2,0), (0,0,34), (0,0,4)),
+            _pal_pose(0.60, (-40,-20,-6), (-48,34,2), (0,7,0)),
+            _pal_pose(0.72, (-45,-25,0), (-50,40,0), (0,8,0))
+        ]),
+        "shortsword_technique": (0.62, 0.8, [
+            _pal_pose(0.00, (-72,-35,-6), (-44,34,8), (0,-3,0)),
+            _pal_pose(0.10, (-98,-24,-22), (-38,30,16), (-7,-9,0), (2,1,0)),
+            _pal_pose(0.18, (-42,8,-14), (-62,34,18), (3,8,0), (2,-2,0), (0,0,12)),
+            _pal_pose(0.25, (20,18,16), (-22,22,10), (10,15,2), (5,-5,0), (0,0,42)),
+            _pal_pose(0.38, (24,14,12), (-16,18,8), (5,5,0), (2,-2,0), (0,0,18)),
+            _pal_pose(0.50, (-55,-28,-4), (-42,32,5), (0,0,0)),
+            _pal_pose(0.62, (-72,-35,-6), (-44,34,8), (0,-3,0))
+        ]),
+        "longsword_technique": (0.82, 0.9, [
+            _pal_pose(0.00, (-88,-16,-5), (-82,18,5), (0,6,0)),
+            _pal_pose(0.14, (-124,-28,-32), (-112,28,30), (-8,-12,0), (2,2,0)),
+            _pal_pose(0.30, (-158,-16,-28), (-146,18,26), (-13,-8,2), (3,0,0)),
+            _pal_pose(0.45, (12,16,22), (20,18,18), (18,15,4), (8,-6,0), (0,0,92), (0,0,14)),
+            _pal_pose(0.58, (30,18,18), (26,20,15), (10,8,2), (4,-3,0), (0,0,54), (0,0,8)),
+            _pal_pose(0.70, (-36,-16,-8), (-44,25,8), (2,3,0)),
+            _pal_pose(0.82, (-88,-16,-5), (-82,18,5), (0,6,0))
+        ]),
+        "zangetsu_technique": (0.95, 1.0, [
+            _pal_pose(0.00, (-84,-18,-8), (-88,18,8), (0,5,0)),
+            _pal_pose(0.18, (-118,-32,-36), (-126,28,32), (-10,-14,0), (2,2,0), (0,0,-8)),
+            _pal_pose(0.36, (-154,-20,-34), (-150,18,30), (-14,-10,3), (4,0,0)),
+            _pal_pose(0.50, (26,18,24), (30,20,20), (22,18,5), (10,-8,0), (0,0,122), (0,0,18)),
+            _pal_pose(0.64, (42,20,20), (38,18,18), (14,10,3), (5,-3,0), (0,0,72), (0,0,10)),
+            _pal_pose(0.80, (-28,-14,-8), (-38,22,7), (3,3,0)),
+            _pal_pose(0.95, (-84,-18,-8), (-88,18,8), (0,5,0))
+        ]),
+        "rapier_technique": (0.68, 0.85, [
+            _pal_pose(0.00, (-78,-8,-2), (24,0,-35), (0,0,0)),
+            _pal_pose(0.11, (-104,-10,-8), (30,2,-42), (-5,-4,0), (0,-2,0)),
+            _pal_pose(0.20, (-122,-4,-4), (36,4,-48), (-9,-5,0), (3,-2,0), (0,0,4)),
+            _pal_pose(0.25, (-28,0,0), (40,0,-52), (8,0,0), (7,0,0), (0,0,-6)),
+            _pal_pose(0.36, (-20,0,0), (28,0,-42), (5,0,0), (4,0,0)),
+            _pal_pose(0.52, (-68,-8,-2), (25,0,-36), (1,0,0)),
+            _pal_pose(0.68, (-78,-8,-2), (24,0,-35), (0,0,0))
+        ]),
+        "twinblades_technique": (0.72, 0.9, [
+            _pal_pose(0.00, (-72,-28,-18), (-70,28,18), (0,0,0)),
+            _pal_pose(0.12, (-18,20,22), (-104,24,-28), (4,8,0), (2,-2,0), (0,0,30), (0,0,-18)),
+            _pal_pose(0.25, (12,22,18), (-40,18,-8), (8,10,1), (4,-4,0), (0,0,18), (0,0,-5)),
+            _pal_pose(0.35, (-104,-22,-26), (-22,-18,24), (-5,-7,0), (0,2,0), (0,0,-18), (0,0,30)),
+            _pal_pose(0.48, (-34,-12,-8), (14,18,16), (5,6,0), (2,-3,0), (0,0,-5), (0,0,18)),
+            _pal_pose(0.60, (-62,-25,-15), (-62,25,15), (0,0,0)),
+            _pal_pose(0.72, (-72,-28,-18), (-70,28,18), (0,0,0))
+        ])
+    }
+    for name, (length, intensity, frames) in techniques.items():
+        _pal_add_pair(animations, name, length, _pal_footwork(frames, length, 1, intensity))
 
     return {"format_version": "1.8.0", "animations": animations}
 
@@ -516,9 +606,9 @@ LANG={
    "forge_weapon":"Оружие","forge_rune":"Руна","forge_result":"Результат","forge_ready":"Руна вплавлена!",
    "forge_mismatch":"Эта руна не подходит к мечу","forge_waiting":"Помести вторую часть",
    "forge_instructions":"Меч + руна способности = пробуждённый клинок",
-   "katana_rune":"Руна стремительного удара","shortsword_rune":"Руна стремительного удара",
-   "longsword_rune":"Руна удара по земле","rapier_rune":"Руна стремительного удара",
-   "twinblades_rune":"Руна стремительного удара",
+   "katana_rune":"Руна среза из ножен","shortsword_rune":"Руна встречного шага",
+   "longsword_rune":"Руна восходящего среза","zangetsu_rune":"Руна рубящего шага",
+   "rapier_rune":"Руна точного выпада","twinblades_rune":"Руна перекрёстного среза",
    "tab":"Bladecraft: клинки","heavy":"Сильная атака","dodge":"Уклонение","cat":"Bladecraft",
    "swing":"Взмах клинка","hit":"Удар клинком","parry":"Парирование","dodgeS":"Уклонение",
    "draw":"Клинок достают","sheathe":"Клинок убирают"
@@ -530,9 +620,9 @@ LANG={
    "forge_weapon":"Weapon","forge_rune":"Ability rune","forge_result":"Result","forge_ready":"Rune bound!",
    "forge_mismatch":"This rune does not match the sword","forge_waiting":"Insert the other piece",
    "forge_instructions":"Sword + ability rune = awakened blade",
-   "katana_rune":"Dash Strike Rune","shortsword_rune":"Dash Strike Rune",
-   "longsword_rune":"Ground Slam Rune","rapier_rune":"Dash Strike Rune",
-   "twinblades_rune":"Dash Strike Rune",
+   "katana_rune":"Sheathed Draw Rune","shortsword_rune":"Counterstep Rune",
+   "longsword_rune":"Rising Cut Rune","zangetsu_rune":"Weighted Cut Rune",
+   "rapier_rune":"Precise Lunge Rune","twinblades_rune":"Cross Cut Rune",
    "tab":"Bladecraft","heavy":"Heavy attack","dodge":"Dodge","cat":"Bladecraft",
    "swing":"Blade swings","hit":"Blade hits","parry":"Parry","dodgeS":"Dodge",
    "draw":"Blade drawn","sheathe":"Blade sheathed"
@@ -566,7 +656,7 @@ if __name__=="__main__":
         d={f"item.bladecraft.{n}":L[n] for n in SWORDS}
         d["item.bladecraft.steel"] = L["steel"]
         d.update({"item.bladecraft.ground_slam_rune":L["ground_slam"],"item.bladecraft.dash_strike_rune":L["dash_strike"],
-          **{f"item.bladecraft.{n}_rune":L[f"{n}_rune"] for n in ("katana","shortsword","longsword","rapier","twinblades")}, "block.bladecraft.runic_forge":L["forge"],
+          **{f"item.bladecraft.{n}_rune":L[f"{n}_rune"] for n in ("katana","shortsword","longsword","zangetsu","rapier","twinblades")}, "block.bladecraft.runic_forge":L["forge"],
           "itemGroup.bladecraft":L["tab"],"bladecraft.forge.weapon":L["forge_weapon"],"bladecraft.forge.rune":L["forge_rune"],"bladecraft.forge.result":L["forge_result"],"bladecraft.forge.ready":L["forge_ready"],"bladecraft.forge.mismatch":L["forge_mismatch"],"bladecraft.forge.waiting":L["forge_waiting"],"bladecraft.forge.instructions":L["forge_instructions"],"key.bladecraft.heavy":L["heavy"],"key.bladecraft.dodge":L["dodge"],"key.bladecraft.ability":L["ability"],"key.bladecraft.ability_second":L["ability_second"],"key.categories.bladecraft":L["cat"],
           "subtitles.bladecraft.swing":L["swing"],"subtitles.bladecraft.hit":L["hit"],"subtitles.bladecraft.parry":L["parry"],
           "subtitles.bladecraft.dodge":L["dodgeS"],"subtitles.bladecraft.draw":L["draw"],"subtitles.bladecraft.sheathe":L["sheathe"]})
@@ -647,6 +737,7 @@ if __name__=="__main__":
       "katana":((44,197,185),"katana"),
       "shortsword":((105,195,109),"short"),
       "longsword":((202,157,83),"long"),
+      "zangetsu":((125,126,139),"zangetsu"),
       "rapier":((157,132,224),"rapier"),
       "twinblades":((221,94,85),"cross"),
       "ground_slam":((185,75,220),"legacy"),
@@ -681,6 +772,11 @@ if __name__=="__main__":
             rd.line((5,7,11,7), fill=(245,215,157,255), width=1)
             rd.line((6,11,10,11), fill=shadow, width=1)
             rd.point((8,3), fill=(255,241,199,255))
+        elif kind == "zangetsu":
+            rd.polygon([(4,5),(10,9),(12,11),(10,12),(5,8)], fill=(12,16,22,255))
+            rd.line((4,4,11,10), fill=light, width=1)
+            rd.line((5,5,12,12), fill=(202,207,215,255), width=1)
+            rd.point((4,4), fill=(238,239,231,255))
         elif kind == "rapier":
             rd.line((8,3,8,11), fill=(16,21,30,255), width=2)
             rd.line((8,3,8,11), fill=light, width=1)

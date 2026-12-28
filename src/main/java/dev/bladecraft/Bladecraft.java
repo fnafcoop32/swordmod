@@ -36,6 +36,7 @@ public class Bladecraft {
     public static final DeferredItem<Item> LONGSWORD_RUNE = ITEMS.register("longsword_rune", () -> new Item(new Item.Properties().stacksTo(1)));
     public static final DeferredItem<Item> RAPIER_RUNE = ITEMS.register("rapier_rune", () -> new Item(new Item.Properties().stacksTo(1)));
     public static final DeferredItem<Item> TWINBLADES_RUNE = ITEMS.register("twinblades_rune", () -> new Item(new Item.Properties().stacksTo(1)));
+    public static final DeferredItem<Item> ZANGETSU_RUNE = ITEMS.register("zangetsu_rune", () -> new Item(new Item.Properties().stacksTo(1)));
     public static final DeferredHolder<Block, RunicForgeBlock> RUNIC_FORGE = BLOCKS.register("runic_forge",
             () -> new RunicForgeBlock(Block.Properties.of().strength(4.0f).requiresCorrectToolForDrops().noOcclusion()));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<RunicForgeBlockEntity>> RUNIC_FORGE_BLOCK_ENTITY =
@@ -68,7 +69,12 @@ public class Bladecraft {
                     out.accept(RAPIER.get());
                     out.accept(TWINBLADES.get());
                     out.accept(STEEL.get());
-                    out.accept(DASH_STRIKE.get());
+                    out.accept(KATANA_RUNE.get());
+                    out.accept(SHORTSWORD_RUNE.get());
+                    out.accept(LONGSWORD_RUNE.get());
+                    out.accept(ZANGETSU_RUNE.get());
+                    out.accept(RAPIER_RUNE.get());
+                    out.accept(TWINBLADES_RUNE.get());
                     out.accept(RUNIC_FORGE.get());
                 }).build());
         TABS.register(modBus);

@@ -41,7 +41,11 @@ public final class ClientCombat {
             this.style = style; this.index = index; this.move = move;
         }
         static Swing ability(Styles.Style style, boolean slam) {
-            return new Swing(style, slam ? SLAM_ABILITY : DASH_ABILITY, abilityMove(slam));
+            return new Swing(style, slam ? SLAM_ABILITY : DASH_ABILITY, abilityMoveLegacy(slam));
+        }
+        static Swing ability(Styles.Style style, int kind) {
+            int index = kind == 0 ? DASH_ABILITY : kind == 1 ? SLAM_ABILITY : -3 - kind;
+            return new Swing(style, index, abilityMove(kind));
         }
         public int age() { return age; }
         /** Время анимации в тиках; во время хитстопа замирает. */
@@ -55,7 +59,7 @@ public final class ClientCombat {
     }
 
     /** Отдельные тайминги способностей: рывок и тяжёлый замах не маскируются обычным комбо. */
-    private static Styles.Move abilityMove(boolean slam) {
+    private static Styles.Move abilityMoveLegacy(boolean slam) {
         if (!slam) {
             List<Styles.Pose> third = List.of(
                     new Styles.Pose(0, new float[] {-68, -16, -12}, new float[] {-58, 20, 8}, 0, 0, 0),
@@ -91,6 +95,23 @@ public final class ClientCombat {
         return new Styles.Move(21, 11, 18, 1.0f, 3.1f, 360, 0, 1.1f,
                 new Styles.Trail("slash", 0, -105, 105, 0.45f, 1.55f, 0, 0.18f, 0),
                 third, first, true, false, 0, false);
+    }
+
+    private static Styles.Move abilityMove(int kind) {
+        if (kind == 0 || kind == 1) return abilityMoveLegacy(kind == 1);
+        int duration = switch (kind) { case 2 -> 14; case 3 -> 13; case 4 -> 17; case 5 -> 19; case 6 -> 14; default -> 15; };
+        int hit = switch (kind) { case 2 -> 7; case 3 -> 5; case 4 -> 9; case 5 -> 10; case 6 -> 5; default -> 7; };
+        List<Styles.Pose> third = List.of(
+                new Styles.Pose(0, new float[] {-70, -18, -8}, new float[] {-55, 24, 8}, 0, 0, 0),
+                new Styles.Pose(hit, new float[] {18, 12, 12}, new float[] {-24, 16, 8}, 8, 0, 0),
+                new Styles.Pose(duration, new float[] {-70, -18, -8}, new float[] {-55, 24, 8}, 0, 0, 0));
+        List<Styles.Frame> first = List.of(
+                new Styles.Frame(0, new float[] {0, 0, 0, 0, 0, 0}),
+                new Styles.Frame(hit, new float[] {0, 0, 0, 0, 0, 0}),
+                new Styles.Frame(duration, new float[] {0, 0, 0, 0, 0, 0}));
+        return new Styles.Move(duration, hit, Math.max(hit + 1, duration - 2), 0.9f, 3.8f, 100,
+                0, 0.2f, new Styles.Trail("none", 0, 0, 0, 0, 0, 0, 0, 0),
+                third, first, false, false, 0, false);
     }
 
     private static final Map<UUID, Swing> SWINGS = new HashMap<>();
@@ -151,10 +172,10 @@ public final class ClientCombat {
 
     public static void remoteAbility(int entityId, int kind) {
         var level = Minecraft.getInstance().level;
-        if (level == null || (kind != 0 && kind != 1)
+        if (level == null || kind < 0 || kind > 7
                 || !(level.getEntity(entityId) instanceof Player player)
                 || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
-        SWINGS.put(player.getUUID(), Swing.ability(item.style(), kind == 1));
+        SWINGS.put(player.getUUID(), Swing.ability(item.style(), kind));
         AbilityAnimations.play(player, kind);
     }
 

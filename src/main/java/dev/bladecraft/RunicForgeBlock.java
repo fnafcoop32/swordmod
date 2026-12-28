@@ -85,11 +85,18 @@ public final class RunicForgeBlock extends BaseEntityBlock {
     public static String abilityFor(ItemStack weapon, ItemStack rune) {
         if (!(weapon.getItem() instanceof StyleSwordItem sword) || rune.isEmpty()) return null;
         return switch (sword.styleId()) {
-            case "katana" -> (rune.is(Bladecraft.DASH_STRIKE.get()) || rune.is(Bladecraft.KATANA_RUNE.get())) ? StyleSwordItem.DASH_STRIKE : null;
-            case "shortsword" -> (rune.is(Bladecraft.DASH_STRIKE.get()) || rune.is(Bladecraft.SHORTSWORD_RUNE.get())) ? StyleSwordItem.DASH_STRIKE : null;
-            case "longsword", "zangetsu" -> (rune.is(Bladecraft.GROUND_SLAM.get()) || rune.is(Bladecraft.LONGSWORD_RUNE.get())) ? StyleSwordItem.GROUND_SLAM : null;
-            case "rapier" -> (rune.is(Bladecraft.DASH_STRIKE.get()) || rune.is(Bladecraft.RAPIER_RUNE.get())) ? StyleSwordItem.DASH_STRIKE : null;
-            case "twinblades" -> (rune.is(Bladecraft.DASH_STRIKE.get()) || rune.is(Bladecraft.TWINBLADES_RUNE.get())) ? StyleSwordItem.DASH_STRIKE : null;
+            case "katana" -> rune.is(Bladecraft.KATANA_RUNE.get()) ? StyleSwordItem.KATANA_IAI_CUT
+                    : rune.is(Bladecraft.DASH_STRIKE.get()) ? StyleSwordItem.DASH_STRIKE : null;
+            case "shortsword" -> rune.is(Bladecraft.SHORTSWORD_RUNE.get()) ? StyleSwordItem.SHORTSWORD_COUNTERSTEP
+                    : rune.is(Bladecraft.DASH_STRIKE.get()) ? StyleSwordItem.DASH_STRIKE : null;
+            case "longsword" -> rune.is(Bladecraft.LONGSWORD_RUNE.get()) ? StyleSwordItem.LONGSWORD_RISING_CUT
+                    : rune.is(Bladecraft.GROUND_SLAM.get()) ? StyleSwordItem.GROUND_SLAM : null;
+            case "zangetsu" -> rune.is(Bladecraft.ZANGETSU_RUNE.get()) ? StyleSwordItem.ZANGETSU_WEIGHTED_CUT
+                    : rune.is(Bladecraft.GROUND_SLAM.get()) ? StyleSwordItem.GROUND_SLAM : null;
+            case "rapier" -> rune.is(Bladecraft.RAPIER_RUNE.get()) ? StyleSwordItem.RAPIER_PRECISE_LUNGE
+                    : rune.is(Bladecraft.DASH_STRIKE.get()) ? StyleSwordItem.DASH_STRIKE : null;
+            case "twinblades" -> rune.is(Bladecraft.TWINBLADES_RUNE.get()) ? StyleSwordItem.TWINBLADES_CROSS_CUT
+                    : rune.is(Bladecraft.DASH_STRIKE.get()) ? StyleSwordItem.DASH_STRIKE : null;
             default -> null;
         };
     }
@@ -101,7 +108,8 @@ public final class RunicForgeBlock extends BaseEntityBlock {
                 || stack.is(Bladecraft.GROUND_SLAM.get())
                 || stack.is(Bladecraft.LONGSWORD_RUNE.get())
                 || stack.is(Bladecraft.RAPIER_RUNE.get())
-                || stack.is(Bladecraft.TWINBLADES_RUNE.get());
+                || stack.is(Bladecraft.TWINBLADES_RUNE.get())
+                || stack.is(Bladecraft.ZANGETSU_RUNE.get());
     }
 
     public static boolean isMatchingPair(ItemStack weapon, ItemStack rune) {

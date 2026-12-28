@@ -39,6 +39,10 @@ public final class ServerCombat {
 
     private record Pending(ServerPlayer player, StyleSwordItem item, int move, int due) {}
     private record PendingSlam(ServerPlayer player, int impactAt) {}
+    private record WeaponTechnique(int animation, int cooldown, int hitTick, float damageScale,
+                                   float reach, float arc, float lunge, float knockback) {}
+    private record PendingTechnique(ServerPlayer player, StyleSwordItem item,
+                                    WeaponTechnique technique, int due) {}
     private static final class DashState {
         final ServerPlayer player;
         final Vec3 direction;
@@ -54,6 +58,7 @@ public final class ServerCombat {
     private static final DustParticleOptions RIFT_DARK =
             new DustParticleOptions(new Vector3f(0.28f, 0.015f, 0.055f), 1.0f);
     private static final List<Pending> PENDING = new ArrayList<>();
+    private static final List<PendingTechnique> TECHNIQUES = new ArrayList<>();
     private static final Map<UUID, DashState> DASHES = new HashMap<>();
     private static final Map<UUID, PendingSlam> SLAMS = new HashMap<>();
     private static final Map<UUID, Integer> ABILITY_READY = new HashMap<>();
@@ -82,6 +87,26 @@ public final class ServerCombat {
         int tick = now(player);
         if (tick < ABILITY_READY.getOrDefault(id, 0)) return;
         String ability = item.ability(player.getMainHandItem(), slot);
+
+        WeaponTechnique technique = techniqueFor(item.styleId(), ability);
+        if (technique != null) {
+            if (!player.onGround() || player.isPassenger() || player.isInWater() || player.isFallFlying()) return;
+            Vec3 direction = Vec3.directionFromRotation(0, player.getYRot()).normalize();
+            if (technique.lunge() > 0) {
+                Vec3 velocity = player.getDeltaMovement();
+                player.setDeltaMovement(velocity.x + direction.x * technique.lunge(), velocity.y,
+                        velocity.z + direction.z * technique.lunge());
+                player.hasImpulse = true;
+                player.hurtMarked = true;
+            }
+            ABILITY_READY.put(id, tick + technique.cooldown());
+            TECHNIQUES.add(new PendingTechnique(player, item, technique, tick + technique.hitTick()));
+            player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
+                    ModSounds.get(item.styleId(), "swing"), SoundSource.PLAYERS, 0.8f,
+                    0.96f + player.getRandom().nextFloat() * 0.08f);
+            broadcastAbility(player, technique.animation());
+            return;
+        }
 
         if (ability.equals(StyleSwordItem.DASH_STRIKE) && !item.isTwoHanded()) {
             if (player.isPassenger() || player.isFallFlying()) return;
@@ -114,6 +139,74 @@ public final class ServerCombat {
                     0.92f + player.getRandom().nextFloat() * 0.08f);
             broadcastAbility(player, 1);
         }
+    }
+
+    private static WeaponTechnique techniqueFor(String style, String ability) {
+        return switch (style) {
+            case "katana" -> ability.equals(StyleSwordItem.KATANA_IAI_CUT)
+                    ? new WeaponTechnique(2, 30, 7, 0.90f, 3.55f, 105, 0.08f, 0.25f) : null;
+            case "shortsword" -> ability.equals(StyleSwordItem.SHORTSWORD_COUNTERSTEP)
+                    ? new WeaponTechnique(3, 26, 5, 0.82f, 3.05f, 125, 0.16f, 0.20f) : null;
+            case "longsword" -> ability.equals(StyleSwordItem.LONGSWORD_RISING_CUT)
+                    ? new WeaponTechnique(4, 38, 9, 0.92f, 3.85f, 100, 0.08f, 0.28f) : null;
+            case "zangetsu" -> ability.equals(StyleSwordItem.ZANGETSU_WEIGHTED_CUT)
+                    ? new WeaponTechnique(5, 42, 10, 0.94f, 4.05f, 105, 0.06f, 0.32f) : null;
+            case "rapier" -> ability.equals(StyleSwordItem.RAPIER_PRECISE_LUNGE)
+                    ? new WeaponTechnique(6, 28, 5, 0.88f, 4.35f, 28, 0.30f, 0.18f) : null;
+            case "twinblades" -> ability.equals(StyleSwordItem.TWINBLADES_CROSS_CUT)
+                    ? new WeaponTechnique(7, 32, 7, 0.80f, 3.30f, 135, 0.15f, 0.22f) : null;
+            default -> null;
+        };
+    }
+
+    private static void processTechniques(int tick) {
+        for (Iterator<PendingTechnique> it = TECHNIQUES.iterator(); it.hasNext();) {
+            PendingTechnique pending = it.next();
+            if (pending.due() > tick) continue;
+            it.remove();
+            techniqueStrike(pending);
+        }
+    }
+
+    /** One small direct hit; no particles, shockwave, or multi-target blast. */
+    private static void techniqueStrike(PendingTechnique pending) {
+        ServerPlayer player = pending.player();
+        ItemStack stack = player.getMainHandItem();
+        if (!player.isAlive() || player.hasDisconnected() || stack.getItem() != pending.item()) return;
+        WeaponTechnique move = pending.technique();
+        ServerLevel level = player.serverLevel();
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = Vec3.directionFromRotation(0, player.getYRot());
+        double minCos = Math.cos(Math.toRadians(move.arc() * 0.5));
+        boolean hit = false;
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class,
+                player.getBoundingBox().inflate(move.reach()))) {
+            if (target == player || !target.isAlive() || target instanceof ArmorStand) continue;
+            if (target instanceof Player other && !player.canHarmPlayer(other)) continue;
+            if (target instanceof OwnableEntity pet && player.getUUID().equals(pet.getOwnerUUID())) continue;
+            Vec3 closest = new Vec3(
+                    Math.clamp(eye.x, target.getBoundingBox().minX, target.getBoundingBox().maxX),
+                    Math.clamp(eye.y, target.getBoundingBox().minY, target.getBoundingBox().maxY),
+                    Math.clamp(eye.z, target.getBoundingBox().minZ, target.getBoundingBox().maxZ));
+            if (closest.distanceTo(eye) > move.reach() || !player.hasLineOfSight(target)) continue;
+            Vec3 to = target.position().subtract(player.position()).multiply(1, 0, 1).normalize();
+            if (move.arc() < 360 && to.dot(look) < minCos) continue;
+            DamageSource source = player.damageSources().playerAttack(player);
+            float base = (float) player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+            float damage = EnchantmentHelper.modifyDamage(level, stack, target, source, base) * move.damageScale();
+            target.invulnerableTime = 0;
+            if (!target.hurt(source, damage)) continue;
+            target.knockback(move.knockback() * 0.5, -look.x, -look.z);
+            EnchantmentHelper.doPostAttackEffects(level, target, source);
+            hit = true;
+            break;
+        }
+        if (!hit) return;
+        stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+        level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                ModSounds.get(pending.item().styleId(), "hit"), SoundSource.PLAYERS, 0.85f,
+                0.97f + level.random.nextFloat() * 0.06f);
+        PacketDistributor.sendToPlayer(player, new Network.Hit(0));
     }
 
     private static void broadcastAbility(ServerPlayer player, int kind) {
@@ -300,6 +393,7 @@ public final class ServerCombat {
         STAMINA.clear();
         DASHES.clear();
         SLAMS.clear();
+        TECHNIQUES.clear();
         ABILITY_READY.clear();
     }
 
@@ -313,6 +407,7 @@ public final class ServerCombat {
         }
         due.forEach(ServerCombat::strike);
         processAbilities(now);
+        processTechniques(now);
     }
 
     private static void strike(Pending p) {

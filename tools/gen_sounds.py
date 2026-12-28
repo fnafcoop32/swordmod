@@ -56,7 +56,7 @@ def build(style, kind, rng):
         if kind == "heavy": return mix((whoosh(rng, .5, 1200*k, 6500*k, .5, 2.5), 1, 0), (whoosh(rng, .4, 1500*k, 6000*k, .6, 2.5), .7, .1), (ring(rng, .5, 3000*k, 8), .25, .2))
         if kind == "hit": return mix((thud(rng, .12, 300*k), .6, 0), (ring(rng, .22, 3900*k, 22), .45, 0), (ring(rng, .2, 4700*k, 25), .25, .04))
         return mix((thud(rng, .3, 200*k), .9, 0), (ring(rng, .5, 3100*k, 9), .55, 0), (ring(rng, .4, 4200*k, 12), .35, .05))
-    if style == "longsword":  # низкий тяжёлый гул и лязг
+    if style in ("longsword", "zangetsu"):  # низкий тяжёлый гул и лязг
         if kind == "swing": return mix((whoosh(rng, .38, 200*k, 1500*k, .5, 1.6), 1, 0))
         if kind == "heavy": return mix((whoosh(rng, .7, 120*k, 1700*k, .55, 1.8), 1, 0), (ring(rng, .7, 520*k, 6), .15, .32))
         if kind == "hit": return mix((thud(rng, .3, 130*k), 1, 0), (ring(rng, .5, 780*k, 9), .45, 0))
@@ -80,13 +80,13 @@ def extra(name, rng):
         (ring(rng, .75, 390*k, 4.5), .45, .08))
     if name == "draw_katana":     return mix((whoosh(rng, .38, 1800, 7000, .75, 3), 1, 0), (ring(rng, .8, 2700*k, 4.5), .45, .12))
     if name == "sheathe_katana":  return mix((whoosh(rng, .3, 6500, 1800, .3, 3), .8, 0), (ring(rng, .2, 1900*k, 25), .5, .3), (thud(rng, .08, 500), .6, .31))
-    if name == "draw_longsword":  return mix((whoosh(rng, .5, 700, 2600, .7, 2), 1, 0), (ring(rng, .9, 640*k, 4), .4, .3))
-    if name == "sheathe_longsword": return mix((whoosh(rng, .4, 2400, 700, .3, 2), .9, 0), (thud(rng, .18, 150), .7, .38), (ring(rng, .3, 800*k, 14), .3, .38))
+    if name in ("draw_longsword", "draw_zangetsu"):  return mix((whoosh(rng, .5, 700, 2600, .7, 2), 1, 0), (ring(rng, .9, 640*k, 4), .4, .3))
+    if name in ("sheathe_longsword", "sheathe_zangetsu"): return mix((whoosh(rng, .4, 2400, 700, .3, 2), .9, 0), (thud(rng, .18, 150), .7, .38), (ring(rng, .3, 800*k, 14), .3, .38))
 
 if __name__ == "__main__":
     os.makedirs(os.path.join(ROOT, "sounds"), exist_ok=True)
     rng = np.random.default_rng(7); events = {}; demo = []
-    for style in ("katana", "shortsword", "longsword", "rapier", "twinblades"):
+    for style in ("katana", "shortsword", "longsword", "zangetsu", "rapier", "twinblades"):
         for kind in ("swing", "heavy", "hit", "heavy_hit"):
             names = []
             for v in range(3):
@@ -96,7 +96,7 @@ if __name__ == "__main__":
                 if v == 0: demo += [data, np.zeros(SR // 2)]
             events[f"{style}_{kind}"] = {"subtitle": "subtitles.bladecraft." + ("hit" if "hit" in kind else "swing"), "sounds": names}
         demo.append(np.zeros(SR))
-    for name in ("parry", "dodge", "dash_strike", "ground_slam", "draw_katana", "sheathe_katana", "draw_longsword", "sheathe_longsword"):
+    for name in ("parry", "dodge", "dash_strike", "ground_slam", "draw_katana", "sheathe_katana", "draw_longsword", "sheathe_longsword", "draw_zangetsu", "sheathe_zangetsu"):
         names = []
         for v in range(1 if name.startswith(("draw", "sheathe")) else 3):
             data = extra(name, rng); fn = f"{name}_{v}"

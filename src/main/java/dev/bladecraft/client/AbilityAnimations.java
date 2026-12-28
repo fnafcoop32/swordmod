@@ -118,8 +118,17 @@ public final class AbilityAnimations {
     }
 
     public static void play(Player player, int kind) {
-        if (kind == 1) trigger(player, "ground_slam");
-        else if (kind == 0) trigger(player, "dash_strike");
+        switch (kind) {
+            case 0 -> trigger(player, "dash_strike");
+            case 1 -> trigger(player, "ground_slam");
+            case 2 -> trigger(player, "katana_technique");
+            case 3 -> trigger(player, "shortsword_technique");
+            case 4 -> trigger(player, "longsword_technique");
+            case 5 -> trigger(player, "zangetsu_technique");
+            case 6 -> trigger(player, "rapier_technique");
+            case 7 -> trigger(player, "twinblades_technique");
+            default -> { }
+        }
     }
 
     public static boolean isPlaying(Player player) {

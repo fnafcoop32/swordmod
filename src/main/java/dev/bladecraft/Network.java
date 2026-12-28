@@ -59,7 +59,7 @@ public final class Network {
         public Type<Ability> type() { return TYPE; }
     }
 
-    /** Сервер -> наблюдатели: запустил способность (0 — рывок, 1 — удар по земле). */
+    /** Сервер -> наблюдатели: 0/1 — старые способности, 2–7 — стилизованные приёмы оружия. */
     public record AbilityFx(int entity, int kind) implements CustomPacketPayload {
         public static final Type<AbilityFx> TYPE = payload("ability_fx");
         static final StreamCodec<ByteBuf, AbilityFx> CODEC = StreamCodec.composite(
