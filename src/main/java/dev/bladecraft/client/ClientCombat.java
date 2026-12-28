@@ -321,7 +321,8 @@ public final class ClientCombat {
 
         boolean holding = player.getMainHandItem().getItem() instanceof StyleSwordItem;
         while (ClientSetup.GRIP.consumeClick()) {
-            if (holding && !item.isDual() && mc.screen == null && !player.isUsingItem()
+            if (holding && player.getMainHandItem().getItem() instanceof StyleSwordItem gripItem
+                    && !gripItem.isDual() && mc.screen == null && !player.isUsingItem()
                     && (get(player) == null || get(player).age >= get(player).move.cancel()))
                 PacketDistributor.sendToServer(new Network.Grip());
         }
