@@ -1,14 +1,16 @@
-"""Генерирует 3D-модели, палитру, moves.json и ресурсы. Запуск: python3 tools/gen_assets.py"""
-import json, os
+"""Генерирует 3D-модели, палитру, moves.json, рецепты и lang. Запуск: python3 tools/gen_assets.py"""
+import json, os, math
+import numpy as np
 from PIL import Image
 ROOT = os.path.join(os.path.dirname(__file__), "..", "src", "main", "resources")
 def out(path, data):
     p = os.path.join(ROOT, path); os.makedirs(os.path.dirname(p), exist_ok=True)
     with open(p, "w", encoding="utf-8") as f: json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 
-PALETTE = {"steel":(186,196,210),"edge":(240,246,255),"dark":(92,100,118),"gold":(226,176,66),
- "wrap":(32,30,44),"ray":(214,208,190),"red":(160,36,44),"leather":(96,58,36),"gem":(70,200,255),"black":(22,22,28)}
-NAMES = list(PALETTE)
+PALETTE = {"steel":(112,119,128),"edge":(190,197,204),"dark":(48,50,58),"gold":(105,82,52),
+ "wrap":(24,20,25),"ray":(154,145,125),"red":(105,25,32),"leather":(54,34,28),"gem":(74,42,104),"black":(14,14,18),
+ "lacquer":(30,24,34),"lacq_hi":(74,55,82),"bronze":(112,76,42),"pearl":(190,185,170),"iron":(82,88,96),"teal":(28,88,78)}
+NAMES = list(PALETTE); assert len(NAMES) <= 16
 
 def box(x0,y0,z0,x1,y1,z1,color,rot=None):
     i = NAMES.index(color); u, v = (i%4)*4+1, (i//4)*4+1
@@ -16,185 +18,220 @@ def box(x0,y0,z0,x1,y1,z1,color,rot=None):
          "faces":{f:{"uv":[u,v,u+2,v+2],"texture":"#p"} for f in ("north","south","east","west","up","down")}}
     if rot: e["rotation"] = {"axis":rot[0],"angle":rot[1],"origin":list(rot[2])}
     return e
-def sym(w,t,y0,y1,color,dx=0):  # центрированный по (8,8) брусок
+def sym(w,t,y0,y1,color,dx=0):
     return box(8-w/2+dx,y0,8-t/2,8+w/2+dx,y1,8+t/2,color)
 
-def katana():
+# ---------- модели. Лезвие катаны: кромка на -x (при руке вперёд смотрит от игрока), изгиб к кромке ----------
+CURVE=[0,0,0.1,0.25,0.45,0.7,1.0,1.35]
+def katana_hilt():
     e=[sym(1.7,1.5,-4.6,-3.6,"gold"), sym(1.3,1.1,-3.6,5,"wrap")]
-    for y in (-2.8,-1.0,0.8,2.6): e.append(box(7.55,y,7.4,8.45,y+0.9,8.6,"ray",("z",45,(8,y+0.45,8))))
+    for y in (-2.8,-1.0,0.8,2.6): e.append(box(7.55,y,7.4,8.45,y+0.9,8.6,"red",("z",45,(8,y+0.45,8))))
+    e += [sym(0.6,3.8,5.1,5.45,"iron"), sym(4.8,0.6,5.1,5.45,"iron")]
     e += [sym(4.2,3.2,5,5.6,"black"), sym(3.2,4.2,5.05,5.55,"black"), sym(1.7,1.2,5.6,7,"gold")]
-    curve=[0,0,0.1,0.25,0.45,0.7,1.0,1.35]; y=7
-    for i,dx in enumerate(curve):
-        e += [sym(1.3,0.55,y,y+2.75,"steel",-dx), sym(0.55,0.35,y,y+2.75,"edge",0.85-dx), sym(0.4,0.75,y,y+2.75,"dark",-0.75-dx)]
+    return e
+def katana():
+    e=katana_hilt(); y=7
+    for dx in CURVE:
+        e += [sym(1.3,0.55,y,y+2.75,"steel",-dx), sym(0.55,0.35,y,y+2.75,"edge",-0.85-dx), sym(0.4,0.75,y,y+2.75,"dark",0.75-dx)]
         y += 2.75
     e += [sym(1.3,0.45,29,30.2,"edge",-1.5), sym(0.7,0.35,30.2,31.2,"edge",-1.95)]
     return e
-def longsword():
-    e=[sym(2.6,2.0,-7,-4.6,"gold"), sym(1.0,2.3,-6.3,-5.3,"gem"), sym(1.3,1.3,-4.6,4.6,"leather")]
-    for y in (-2.6,0.4,3.2): e.append(sym(1.6,1.6,y,y+0.6,"gold"))
-    e += [sym(8,1.6,4.6,6.2,"gold"), sym(2.6,2.4,4.2,6.8,"gold"), sym(1.1,2.8,4.9,6.0,"gem"),
-          sym(1.4,1.7,5.0,7.6,"gold",-4.4), sym(1.4,1.7,5.0,7.6,"gold",4.4)]
-    e += [sym(3.0,0.7,6.8,26,"steel"), sym(0.45,0.8,6.8,26,"edge",-1.7), sym(0.45,0.8,6.8,26,"edge",1.7),
-          sym(0.7,0.9,7,21,"dark")]
-    for y,w in ((26,3.2),(27.5,2.4),(29,1.6),(30.4,0.8)): e.append(sym(w,0.6,y,y+1.5,"edge"))
+def saya():
+    e=[sym(2.3,1.9,7,7.9,"gold"), sym(2.1,1.7,12,12.8,"red",-0.1)]; y=7.9
+    for i,dx in enumerate(CURVE):
+        a=7.0+2.75*i; b=a+2.75
+        e += [sym(2.0,1.6,max(a,7.9),b,"lacquer",-dx), sym(0.5,1.7,max(a,7.9),b,"lacq_hi",-dx-0.6)]
+    e += [sym(1.9,1.5,29,30.6,"gold",-1.6)]
+    return e
+def katana_sheathed(): return katana_hilt()+saya()
+def katana_scabbard(): return saya()
+
+def shortsword():
+    e=[sym(2.2,1.8,-5.5,-4.2,"gold"), sym(1.2,1.2,-4.2,3.6,"leather")]
+    for y in (-2.6,0,2.4): e.append(sym(1.6,1.6,y,y+0.6,"iron"))
+    for side in (-1,1):
+        e.append(box(8+side*3.4-0.45,4.8,7.35,8+side*3.4+0.45,7.2,8.65,"dark",("z",side*22.5,(8+side*3.4,4.8,8))))
+    e += [sym(0.8,1.0,-5.8,-4.0,"red")]
+    e += [sym(6.4,1.4,3.6,5.0,"gold"), sym(2.2,2.2,3.4,5.4,"gold"), sym(1.0,2.6,3.9,4.9,"gem"),
+          sym(1.2,1.5,4.0,6.0,"gold",-3.4), sym(1.2,1.5,4.0,6.0,"gold",3.4)]
+    e += [sym(2.6,0.7,5,19,"steel"), sym(0.4,0.8,5,19,"edge",-1.1), sym(0.4,0.8,5,19,"edge",1.1), sym(0.6,0.9,6,15,"dark")]
+    for y,w in ((19,2.2),(20.1,1.6),(21.2,0.9)): e.append(sym(w,0.6,y,y+1.1,"edge"))
+    return e
+def longsword():   # двуручный
+    # Длинный меч в стиле тёмного фэнтези: чёрная рукоять, крестообразная гарда и узкий стальной клинок
+    e=[sym(2.1,1.7,-14,-12.8,"dark"), sym(2.6,1.9,-14,-13.4,"iron"), sym(1.45,1.35,-12.8,-3,"wrap")]
+    for y in (-12.5,-10.3,-7.4,-4.5,-3.6): e.append(sym(1.8,1.65,y,y+0.4,"iron"))
+    # Наклонные концы гарды и парирующие крюки как на референсе
+    e += [sym(4.4,1.25,-3.1,-2.1,"dark"), sym(2.2,1.6,-3.5,-1.5,"iron")]
+    for side in (-1,1):
+        e.append(box(8+side*2.2-2.2,-3.05,7.4,8+side*2.2+2.2,-2.2,8.6,"dark",("z",side*22.5,(8,-2.6,8))))
+        e.append(box(8+side*5.0-0.7,-1.9,7.35,8+side*5.0+0.7,-0.65,8.65,"iron",("z",side*22.5,(8+side*5.0,-1.5,8))))
+        e.append(box(8+side*2.0-1.2,6.2,7.45,8+side*2.0+1.2,6.85,8.55,"dark",("z",side*45,(8+side*2.0,6.5,8))))
+    e += [sym(3.0,0.85,-1.5,26,"steel"), sym(0.3,1.0,-1.5,26,"edge",-1.38), sym(0.3,1.0,-1.5,26,"edge",1.38), sym(0.8,0.98,7,24,"dark")]
+    for y,w,h in ((26,2.7,1.5),(27.5,2.1,1.5),(29,1.4,1.4),(30.4,0.65,1.1)): e.append(sym(w,0.65,y,y+h,"steel"))
     return e
 def rapier():
     e=[sym(1.8,1.8,-3.8,-2.2,"gold"), sym(1.1,1.1,-2.2,4,"red"), sym(7.5,0.8,4,4.8,"gold"),
        sym(3.6,3.6,4.8,5.4,"gold")]
-    for dx in (-2.6,2.6): e.append(sym(0.6,0.8,-1.5,4.4,"gold",dx))
+    for dx in (-2.6,2.6):
+        e.append(sym(0.6,0.8,-1.5,4.4,"iron",dx))
+        e.append(sym(0.45,1.0,4.5,6.8,"dark",dx))
+    e.append(sym(1.2,2.0,-4.2,-2.4,"red"))
     e += [sym(5.8,0.8,-2,-1.4,"gold"), sym(1.2,1.6,-0.2,1.6,"gem",2.6)]
     e += [sym(1.1,0.6,5.4,18,"steel"), sym(0.8,0.5,18,27,"steel"), sym(0.3,0.75,5.4,25,"edge"),
           sym(0.45,0.4,27,31,"edge")]
     return e
-def curved_blade():
-    # Длинный изогнутый одноручный клинок с белой рукоятью.
-    # Толщина по оси Z сохранена; увеличены только длина Y и ширина X.
-    e=[
-        box(7.62,-6.2,7.35,8.38,-5.3,8.65,"edge"),
-        box(7.48,-5.3,7.35,8.52,4.4,8.65,"ray"),
-        box(7.55,4.4,7.30,8.45,5.6,8.70,"edge"),
-        box(7.30,5.5,7.20,8.70,6.2,8.80,"black"),
-        box(7.18,6.1,7.18,8.82,7.4,8.82,"black"),
-    ]
-    # Контур близок к референсу: длинная плавная дуга, сужение к острию.
-    # Профиль шире на 35% и длиннее на 22%; t (глубина) не масштабируется.
-    profile=[
-        (7.4,8.8,0.05,1.25,1.15),
-        (8.8,10.2,0.12,1.75,1.12),
-        (10.2,11.6,0.25,2.20,1.08),
-        (11.6,13.0,0.42,2.62,1.04),
-        (13.0,14.4,0.60,2.92,1.00),
-        (14.4,15.8,0.78,3.18,0.96),
-        (15.8,17.2,0.94,3.34,0.92),
-        (17.2,18.6,1.06,3.40,0.88),
-        (18.6,20.0,1.10,3.36,0.84),
-        (20.0,21.4,1.06,3.22,0.80),
-        (21.4,22.8,0.96,2.98,0.76),
-        (22.8,24.2,0.82,2.66,0.72),
-        (24.2,25.6,0.66,2.28,0.68),
-        (25.6,27.0,0.48,1.88,0.64),
-        (27.0,28.2,0.32,1.45,0.58),
-        (28.2,29.3,0.22,1.06,0.52),
-        (29.3,30.2,0.14,0.72,0.46),
-        (30.2,31.0,0.08,0.40,0.38),
-        (31.0,31.6,0.04,0.12,0.28),
-    ]
-    for y0,y1,dx,w,t in profile:
-        # Удлиняем клинок, сохраняя исходные толщины t.
-        y0 = 7.4 + (y0 - 7.4) * 1.22
-        y1 = 7.4 + (y1 - 7.4) * 1.22
-        dx *= 1.18
-        w *= 1.35
-        cx=8+dx
-        left,right=cx-w/2,cx+w/2
-        z0,z1=8-t/2,8+t/2
-        e.append(box(left,y0,z0,right,y1,z1,"black"))
-        bevel=min(w*0.42,1.55)
-        e.append(box(right-bevel,y0,z0-0.035,right+0.025,y1,z1+0.035,"steel"))
-        e.append(box(right-0.32,y0,z0-0.075,right+0.055,y1,z1+0.075,"edge"))
-        e.append(box(left-0.025,y0,z0-0.025,left+0.28,y1,z1+0.025,"dark"))
-    # Переносим геометрию вниз на 5 пикселей: после удлинения вершина
-    # иначе выходит за лимит BlockModel (Y <= 32) и вся модель не грузится.
-    for part in e:
-        part["from"][1] -= 5.0
-        part["to"][1] -= 5.0
+def twinblades():  # один клинок пары; в игре рисуется в обеих руках
+    e=[sym(1.9,1.9,-4.6,-3.2,"teal"), sym(1.1,1.1,-3.2,1.8,"wrap")]
+    e += [sym(4.8,1.2,1.8,2.8,"gold"), sym(1.8,1.8,2.8,3.5,"teal"), sym(0.9,1.3,2.2,4.4,"gold",-2.5), sym(0.9,1.3,2.2,4.4,"gold",2.5)]
+    for y in (-2.6,-1.2,0.2): e.append(sym(1.4,1.4,y,y+0.35,"red"))
+    for side in (-1,1):
+        e.append(box(8+side*2.3-0.45,2.6,7.4,8+side*2.3+0.45,5.0,8.6,"dark",("z",side*22.5,(8+side*2.3,2.6,8))))
+    cv=[0,0.15,0.45,0.9]; y=3.5
+    for dx in cv:
+        e += [sym(2.0,0.55,y,y+2.6,"steel",-dx), sym(0.5,0.7,y,y+2.6,"edge",-0.85-dx), sym(0.4,0.7,y,y+2.6,"dark",0.8-dx)]
+        y += 2.6
+    e += [sym(1.6,0.5,13.9,15.0,"edge",-1.0), sym(0.8,0.4,15.0,16.0,"edge",-1.4)]
     return e
+SWORDS={"katana":katana,"shortsword":shortsword,"longsword":longsword,"rapier":rapier,"twinblades":twinblades}
+EXTRA_MODELS={"katana_sheathed":katana_sheathed,"katana_scabbard":katana_scabbard}
+GRIP_Y={"katana":0.7,"shortsword":0.0,"longsword":-7.0,"rapier":1.0,"twinblades":-1.0}
+HAND_SCALE={"katana":0.85,"shortsword":0.85,"longsword":0.72,"rapier":0.85,"twinblades":0.85}
+FIRST_SCALE={"katana":0.6,"shortsword":0.6,"longsword":0.5,"rapier":0.6,"twinblades":0.6}
 
-SWORDS={"katana":katana,"longsword":longsword,"rapier":rapier,"curved_blade":curved_blade}
+def ymax_of(els): return max(e["to"][1] for e in els), min(e["from"][1] for e in els)
+def Rxyz(rx,ry,rz):
+    def r(ax,d):
+        a=math.radians(d); c,s=math.cos(a),math.sin(a)
+        return {"x":np.array([[1,0,0],[0,c,-s],[0,s,c]]),"y":np.array([[c,0,s],[0,1,0],[-s,0,c]]),"z":np.array([[c,-s,0],[s,c,0],[0,0,1]])}[ax]
+    return r("x",rx)@r("y",ry)@r("z",rz)
+def aligned_t(rot,s,gy,ref_rot,ref_t,ref_s):
+    """Подбирает translation так, чтобы центр рукояти попадал в ту же точку ладони, что у эталона."""
+    h0=np.array(ref_t)/16+Rxyz(*ref_rot)@(np.array([0,-8,0])*ref_s)/16
+    return list(np.round(16*h0-Rxyz(*rot)@(np.array([0,gy-8,0])*s),3))
+def display(name, els):
+    top,bot=ymax_of(els); L=top-bot; c=(top+bot)/2
+    s=HAND_SCALE[name]; f=FIRST_SCALE[name]
+    tr=aligned_t([0,-90,10],s,GRIP_Y[name],[0,-90,10],[0,4,0.5],0.85)
+    tf=aligned_t([0,-90,-20],f,GRIP_Y[name],[0,-90,-20],[1.13,3.2,1.13],0.6)
+    g=min(0.6,21/L); gt=round(-g*(c-8)*0.7071,3); ft=round(g*1.15,3)
+    gs=0.5*36/L
+    return {
+     "thirdperson_righthand":{"rotation":[0,-90,10],"translation":tr,"scale":[s]*3},
+     "thirdperson_lefthand":{"rotation":[0,90,-10],"translation":tr,"scale":[s]*3},
+     "firstperson_righthand":{"rotation":[0,-90,-20],"translation":tf,"scale":[f]*3},
+     "firstperson_lefthand":{"rotation":[0,90,20],"translation":tf,"scale":[f]*3},
+     "gui":{"rotation":[0,0,-45],"translation":[gt,gt,0],"scale":[g]*3},
+     "ground":{"rotation":[0,0,0],"translation":[0,2,0],"scale":[gs]*3},
+     "fixed":{"rotation":[0,0,-45],"translation":[round(-ft*0+gt*1.1,3)]*2+[0],"scale":[g*1.1]*3}}
 
-DISPLAY={
- "thirdperson_righthand":{"rotation":[0,-90,10],"translation":[0,4,0.5],"scale":[0.85]*3},
- "thirdperson_lefthand":{"rotation":[0,90,-10],"translation":[0,4,0.5],"scale":[0.85]*3},
- "firstperson_righthand":{"rotation":[0,-90,-20],"translation":[1.13,3.2,1.13],"scale":[0.6]*3},
- "firstperson_lefthand":{"rotation":[0,90,20],"translation":[1.13,3.2,1.13],"scale":[0.6]*3},
- "gui":{"rotation":[0,0,-45],"translation":[-1.3,-1.3,0],"scale":[0.46]*3},
- "ground":{"rotation":[0,0,0],"translation":[0,2,0],"scale":[0.5]*3},
- "fixed":{"rotation":[0,0,-45],"translation":[-1.6,-1.6,0],"scale":[0.55]*3}}
-
-
-def display_for(name):
-    # У этих двух клинков режущая кромка должна смотреть наружу от игрока.
-    # Поворачиваем модель на 180 градусов вокруг продольной оси рукояти,
-    # не меняя положение и направление самого оружия в руке.
-    result = {
-        key: {"rotation": list(value["rotation"]),
-              "translation": list(value["translation"]),
-              "scale": list(value["scale"])}
-        for key, value in DISPLAY.items()
-    }
-    if name == "katana":
-        for context in ("thirdperson_righthand", "thirdperson_lefthand",
-                        "firstperson_righthand", "firstperson_lefthand"):
-            rotation = result[context]["rotation"]
-            rotation[1] = -rotation[1]
-    if name == "curved_blade":
-        # Одинаковый разворот кромки в руках, как у катаны.
-        for context in ("thirdperson_righthand", "thirdperson_lefthand",
-                        "firstperson_righthand", "firstperson_lefthand"):
-            result[context]["rotation"][1] = -result[context]["rotation"][1]
-        # Геометрия сдвинута по собственной оси на 5 px для лимита BlockModel.
-        # Компенсируем это только в инвентарных видах, не по вертикали в руке.
-        for context in ("firstperson_righthand", "firstperson_lefthand", "gui", "ground", "fixed"):
-            result[context]["translation"][1] += 5.0
-    return result
-
-def k(t,r,l,body,w=0): return {"t":t,"r":r,"l":l,"body":body,"w":w}
-def f(t,*v): return {"t":t,"v":list(v)}   # x,y,z, rx,ry,rz
-def move(dur,hit,cancel,dmg,reach,arc,lunge,kb,trail,third,first,heavy=False):
-    return dict(duration=dur,hit=hit,cancel=cancel,damage=dmg,reach=reach,arc=arc,lunge=lunge,
-                knockback=kb,trail=trail,third=third,first=first,heavy=heavy)
+# ---------- анимации ----------
+def k(t,r,l,body,w=0,w2=0): return {"t":t,"r":r,"l":l,"body":body,"w":w,"w2":w2}
+def f(t,*v): return {"t":t,"v":list(v)}
+def move(dur,hit,cancel,dmg,reach,arc,lunge,kb,trail,third,first,heavy=False,off=False,side=0.0,dual=False):
+    return dict(duration=dur,hit=hit,cancel=cancel,damage=dmg,reach=reach,arc=arc,lunge=lunge,knockback=kb,
+                trail=trail,third=third,first=first,heavy=heavy,off=off,side=side,dual=dual)
 def slash(roll,a,b,r0=0.9,r1=2.6): return {"type":"arc","roll":roll,"from":a,"to":b,"r0":r0,"r1":r1}
 def thrust(x,y,l=3.2): return {"type":"thrust","x":x,"y":y,"len":l}
+NOTRAIL={"type":"none"}
 Z=[0,0,0,0,0,0]
 def fp(dur,hit,wind,end): return [f(0,*Z),f(max(1,hit-2),*wind),f(hit+1,*end),f(int(dur*0.75),*[v*0.8 for v in end]),f(dur,*Z)]
-def tp(dur,hit,guard,wind,end,ww=10,we=-45):   # ww, we: поворот кисти на замахе и в ударе
-    return [k(0,*guard),k(max(1,hit-2),*wind,ww),k(hit+1,*end,we),k(int(dur*0.75),*end,we),k(dur,*guard)]
+def tp(dur,hit,guard,wind,end,ww=10,we=-45,ww2=0,we2=0):
+    gw=guard[3] if len(guard)>3 else 0; gw2=guard[4] if len(guard)>4 else 0
+    return [k(0,*guard[:3],gw,gw2),k(max(1,hit-2),*wind,ww,ww2),k(hit+1,*end,we,we2),k(int(dur*0.75),*end,we,we2),k(dur,*guard[:3],gw,gw2)]
+def pose(r,l,body,w=0,w2=0): return {"t":0,"r":r,"l":l,"body":body,"w":w,"w2":w2}
+def parry_move(dur,guard,P,pw,first):
+    gw=guard[3] if len(guard)>3 else 0
+    third=[k(0,*guard[:3],gw),k(2,*P,pw),k(dur-5,*P,pw),k(dur,*guard[:3],gw)]
+    fr=[f(0,*Z),f(2,*first),f(dur-5,*first),f(dur,*Z)]
+    return move(dur,2,dur-3,0,0,0,0,0,NOTRAIL,third,fr)
+def mir(v): return [v[0],-v[1],-v[2]]
+def mirror_move(m):
+    t=json.loads(json.dumps(m))
+    t["third"]=[{"t":p["t"],"r":mir(p["l"]),"l":mir(p["r"]),"body":-p["body"],"w":p["w2"],"w2":p["w"]} for p in m["third"]]
+    tr=t["trail"]
+    if tr["type"]=="arc": tr["roll"]=180-tr["roll"]
+    if tr["type"]=="thrust": tr["x"]=-tr["x"]
+    t["off"]=not m["off"]; t["side"]=-m["side"]
+    return t
 
-def style(color,guard,combo,heavy): return {"color":color,"guard":{"r":guard[0],"l":guard[1],"body":guard[2],"w":guard[3] if len(guard)>3 else 0},"combo":combo,"heavy":heavy}
+def style(color,guard,combo,heavy,parry,carry,block=None,block_first=None):
+    g=guard
+    return {"color":color,"guard":{"t":0,"r":g[0],"l":g[1],"body":g[2],"w":g[3] if len(g)>3 else 0,"w2":g[4] if len(g)>4 else 0},
+            "block":block,"blockFirst":block_first,"combo":combo,"heavy":heavy,"parry":parry,"carry":carry}
+def carry_hand(): return {"mode":"hand","t":[0,0,0],"r":[],"s":1}
+def R_(a,d): return {"a":a,"d":d}
+
 def build_moves():
+    # ---- катана (в ножнах на левом бедре) ----
     KG=([-45,-25,0],[-50,40,0],8)
     katana_s=style([90,190,255],KG,[
       move(10,4,7,0.85,3.2,130,0.25,0.3,slash(-25,100,-100), tp(10,4,KG,([-110,45,20],[-80,55,0],35),([-60,-65,0],[-55,0,0],-35)), fp(10,4,[0.25,0.15,0,-10,20,-55],[-0.75,-0.1,-0.15,-35,-25,75])),
       move(10,4,7,0.9,3.2,130,0.25,0.3,slash(25,-100,100), tp(10,4,KG,([-70,-65,0],[-60,0,0],-40),([-100,55,30],[-60,30,0],40)), fp(10,4,[-0.6,-0.05,0,-25,-15,70],[0.35,0.2,-0.15,-20,20,-65])),
       move(16,7,13,1.5,3.6,100,0.6,0.7,slash(-90,110,-60,1.0,3.0), tp(16,7,KG,([-190,-10,0],[-185,25,0],10),([-30,-15,0],[-35,30,0],-5)), fp(16,7,[-0.3,0.45,0.1,30,0,-5],[-0.45,-0.35,-0.3,-95,0,10])),
-    ], move(22,11,20,2.2,4.0,200,0.9,1.0,slash(-5,170,-170,1.0,3.4), tp(22,11,KG,([-80,75,30],[-70,75,0],70),([-85,-75,0],[-70,-30,0],-70)), fp(22,11,[0.3,-0.05,0.1,-60,35,-80],[-0.95,0,-0.25,-75,-35,85]),True))
+    ], move(22,11,20,2.2,4.0,200,0.9,1.0,slash(-5,170,-170,1.0,3.4), tp(22,11,KG,([-80,75,30],[-70,75,0],70),([-85,-75,0],[-70,-30,0],-70)), fp(22,11,[0.3,-0.05,0.1,-60,35,-80],[-0.95,0,-0.25,-75,-35,85]),True),
+      parry_move(15,KG,([-125,-35,30],[-50,40,0],10),0,[-0.3,0.3,-0.15,-35,25,35]),
+      {"mode":"hip","t":[5.6,10.5,-1.6],"r":[R_("x",-10),R_("z",90),R_("x",-90)],"s":0.5})
 
+    # ---- короткий меч (одноручный) ----
+    SG=([-50,-20,0],[-40,35,0],5)
+    short_s=style([120,255,170],SG,[
+      move(8,3,6,0.8,3.0,120,0.25,0.3,slash(-20,95,-95), tp(8,3,SG,([-105,35,25],[-40,35,0],25),([-60,-60,0],[-40,35,0],-30)), fp(8,3,[0.25,0.1,0,-10,18,-50],[-0.7,-0.08,-0.15,-30,-22,70])),
+      move(8,3,6,0.85,3.0,120,0.25,0.3,slash(20,-95,95), tp(8,3,SG,([-65,-60,0],[-40,35,0],-30),([-95,55,25],[-40,35,0],35)), fp(8,3,[-0.55,-0.05,0,-25,-15,65],[0.3,0.2,-0.15,-20,20,-60])),
+      move(13,6,10,1.3,3.2,90,0.55,0.8,slash(-88,120,-60,1.0,2.9), tp(13,6,SG,([-185,-10,0],[-40,35,0],8),([-35,-15,0],[-40,35,0],-5)), fp(13,6,[-0.3,0.45,0.1,30,0,-5],[-0.45,-0.35,-0.3,-95,0,10])),
+    ], move(18,9,16,2.0,3.4,150,0.9,1.1,slash(-35,150,-130,1.0,3.2), tp(18,9,SG,([-75,70,25],[-40,-30,0],60),([-85,-70,0],[-60,40,0],-55)), fp(18,9,[0.3,0,0.1,-55,30,-70],[-0.9,0,-0.25,-70,-30,80]),True),
+      parry_move(14,SG,([-105,-40,25],[-40,35,0],5),0,[-0.3,0.3,-0.15,-30,25,30]),
+      carry_hand())
+
+    # ---- длинный меч (двуручный; блок на ПКМ, спина) ----
     LG=([-55,-30,0],[-60,45,0],10)
     long_s=style([255,190,70],LG,[
-      move(15,7,11,1.0,3.5,140,0.2,0.6,slash(-40,115,-100,1.0,3.0), tp(15,7,LG,([-165,25,25],[-155,55,0],35),([-40,-55,0],[-45,10,0],-35)), fp(15,7,[0.2,0.35,0,20,15,-40],[-0.8,-0.3,-0.2,-60,-20,60])),
-      move(15,7,11,1.05,3.5,160,0.2,0.6,slash(10,-120,110,1.0,3.0), tp(15,7,LG,([-75,-75,0],[-70,-15,0],-55),([-90,60,20],[-80,50,0],50)), fp(15,7,[-0.65,0,0,-55,-25,80],[0.35,0.1,-0.15,-50,30,-75])),
-      move(22,11,18,1.8,3.9,90,0.55,1.1,slash(-88,140,-65,1.1,3.3), tp(22,11,LG,([-200,-10,0],[-195,30,0],0),([-20,-15,0],[-25,30,0],0)), fp(22,11,[-0.35,0.55,0.15,45,0,0],[-0.45,-0.45,-0.35,-105,0,5])),
-    ], move(28,15,26,2.6,4.0,360,0.3,1.4,slash(0,200,-200,1.0,3.6), tp(28,15,LG,([-90,70,30],[-80,75,0],80),([-90,-70,0],[-80,-25,0],-80)), fp(28,15,[0.35,0,0.15,-70,45,-85],[-1.0,0,-0.2,-80,-45,90]),True))
+      move(18,8,14,1.2,4.2,150,0.2,0.8,slash(-40,115,-100,1.1,3.6), tp(18,8,LG,([-165,25,25],[-155,55,0],35),([-40,-55,0],[-45,10,0],-35)), fp(18,8,[0.2,0.35,0,20,15,-40],[-0.8,-0.3,-0.2,-60,-20,60])),
+      move(18,8,14,1.25,4.2,170,0.2,0.8,slash(10,-120,110,1.1,3.6), tp(18,8,LG,([-75,-75,0],[-70,-15,0],-55),([-90,60,20],[-80,50,0],50)), fp(18,8,[-0.65,0,0,-55,-25,80],[0.35,0.1,-0.15,-50,30,-75])),
+      move(26,13,22,2.2,4.6,100,0.55,1.4,slash(-88,140,-65,1.2,4.0), tp(26,13,LG,([-200,-10,0],[-195,30,0],0),([-20,-15,0],[-25,30,0],0)), fp(26,13,[-0.35,0.55,0.15,45,0,0],[-0.45,-0.45,-0.35,-105,0,5])),
+    ], move(34,18,31,3.2,4.8,360,0.3,1.8,slash(0,200,-200,1.1,4.2), tp(34,18,LG,([-90,70,30],[-80,75,0],80),([-90,-70,0],[-80,-25,0],-80)), fp(34,18,[0.35,0,0.15,-70,45,-85],[-1.0,0,-0.2,-80,-45,90]),True),
+      None,
+      {"mode":"back","t":[0,4.2,3.6],"r":[R_("z",-32)],"s":0.5},
+      block=pose([-100,-18,10],[-100,28,-5],0), block_first=[-0.12,0.32,-0.1,-20,20,12])
 
+    # ---- рапира ----
     RG=([-70,-10,0],[25,0,-35],35,-50)
     def stab(dur,hit,x,y,dmg,lunge,ry=0):
         return move(dur,hit,dur-2,dmg,4.0,40,lunge,0.2,thrust(x,y), tp(dur,hit,RG,([-35,15,15],[10,0,-30],55),([-92+y*25,-20+ry,0],[55,0,-45],5),-70,-88), fp(dur,hit,[0.1,-0.05,0.3,-65,5,-10],[-0.4+x*0.3,0.12+y*0.2,-0.75,-88,6,8]))
     rapier_s=style([255,70,110],RG,[stab(8,3,0.0,0.0,0.6,0.2), stab(8,3,0.25,0.2,0.65,0.2,8),
       stab(9,4,-0.2,-0.25,0.75,0.3,-8),
       move(16,7,13,1.3,3.6,110,0.5,0.5,slash(35,-100,100), tp(16,7,RG,([-60,-70,0],[10,0,-30],-20),([-105,55,20],[45,0,-50],45)), fp(16,7,[-0.55,-0.1,0,-30,-20,65],[0.3,0.3,-0.2,-20,20,-60]))],
-      move(20,10,18,2.1,5.0,35,1.3,0.9,thrust(0,0,4.8), tp(20,10,RG,([-20,20,20],[-20,0,-40],65),([-95,-15,0],[75,0,-55],-5),-75,-90), fp(20,10,[0.2,-0.1,0.45,-60,10,-20],[-0.45,0.15,-1.1,-90,5,10]),True))
-    # Одноручный клинок: в ожидании правая/ведущая рука кладёт его на плечо.
-    # Угол кисти 90° разворачивает длинную ось меча горизонтально за плечом.
-    CG=([88,0,-12],[0,0,0],0,180)
-    curved_s=style([185,205,225],CG,[
-      # Быстрый диагональный рубящий удар от плеча вниз.
-      move(12,5,9,1.0,3.5,150,0.35,0.45,slash(-48,125,-92,1.0,3.0),
-           tp(12,5,CG,([28,18,-62],[0,0,0],10),([-72,-28,-48],[0,0,0],-12),55,28),
-           fp(12,5,[0.25,0.18,-0.05,-18,12,-48],[-0.62,-0.12,-0.28,-52,-28,72])),
-      # Обратный горизонтальный срез с разворотом корпуса.
-      move(12,5,9,1.05,3.6,165,0.32,0.48,slash(42,-118,110,1.0,3.1),
-           tp(12,5,CG,([-18,-32,68],[0,0,0],-12),([-96,18,38],[0,0,0],14),38,-18),
-           fp(12,5,[-0.54,0.02,-0.08,-25,-14,68],[0.38,0.16,-0.2,-28,22,-62])),
-      # Широкий круговой удар одной рукой.
-      move(17,8,14,1.55,3.9,190,0.58,0.75,slash(-92,150,-55,1.05,3.25),
-           tp(17,8,CG,([-142,8,-28],[0,0,0],8),([-42,42,-62],[0,0,0],-8),18,-5),
-           fp(17,8,[-0.24,0.38,0.12,32,4,-18],[-0.48,-0.32,-0.25,-96,4,22]))
-    ], move(23,12,21,2.25,4.2,215,0.7,1.15,slash(8,185,-175,1.1,3.55),
-           # Тяжёлый удар: замах за плечо и резкое опускание клинка перед собой.
-           tp(23,12,CG,([150,-14,22],[0,0,0],18),([-108,4,-72],[0,0,0],-16),-12,-42),
-           fp(23,12,[0.35,-0.02,0.22,-72,38,-82],[-0.95,0.02,-0.32,-88,-38,92]),True))
+      move(20,10,18,2.1,5.0,35,1.3,0.9,thrust(0,0,4.8), tp(20,10,RG,([-20,20,20],[-20,0,-40],65),([-95,-15,0],[75,0,-55],-5),-75,-90), fp(20,10,[0.2,-0.1,0.45,-60,10,-20],[-0.45,0.15,-1.1,-90,5,10]),True),
+      parry_move(14,RG,([-85,-50,10],[25,0,-35],35),-25,[-0.25,0.28,-0.2,-30,30,25]),
+      carry_hand())
 
-    return {"katana":katana_s,"longsword":long_s,"rapier":rapier_s,"curved_blade":curved_s}
+    # ---- парные клинки ----
+    TG=([-55,-25,0],[-55,25,0],0,0,0)
+    LGd=[-55,25,0]
+    m1=move(7,3,5,0.5,2.8,120,0.2,0.2,slash(-30,100,-100,0.7,2.2), tp(7,3,TG,([-115,35,25],LGd,25),([-65,-60,0],LGd,-25),15,-40), fp(7,3,[0.25,0.15,0,-10,20,-55],[-0.75,-0.1,-0.15,-35,-25,75]), side=0.3)
+    m3=move(7,3,5,0.55,2.8,120,0.2,0.2,slash(10,-110,100,0.7,2.2), tp(7,3,TG,([-85,-70,0],LGd,-30),([-95,50,20],LGd,30),-10,25), fp(7,3,[-0.6,-0.05,0,-25,-15,70],[0.35,0.2,-0.15,-20,20,-65]), side=0.3)
+    m5=move(12,6,9,0.9,3.2,140,0.5,0.6,slash(-40,110,-60,0.8,2.6), tp(12,6,TG,([-130,45,30],[-130,-45,-30],0),([-55,-55,0],[-55,55,0],0),-20,-20,-20,-20), fp(12,6,[-0.2,0.3,0.1,20,0,-30],[-0.5,-0.2,-0.3,-70,10,40]), side=0.2, dual=True)
+    twin_h=move(20,9,18,1.6,3.0,360,0.3,1.0,slash(0,200,-200,0.8,3.0), tp(20,9,TG,([-85,-30,0],[-85,30,0],-120),([-90,-85,0],[-90,85,0],120),-10,-10,-10,-10), fp(20,9,[0.3,0,0.1,-20,30,-60],[-0.5,0,-0.3,-30,-40,60]),True,dual=True)
+    TP=([-95,-35,10],[-95,35,-10],0)
+    twin_s=style([60,235,200],TG,[m1,mirror_move(m1),m3,mirror_move(m3),m5],twin_h,
+      parry_move(13,TG,TP,0,[-0.25,0.3,-0.2,-30,25,25]), carry_hand())
+    return {"katana":katana_s,"shortsword":short_s,"longsword":long_s,"rapier":rapier_s,"twinblades":twin_s}
+
+LANG={"ru_ru":{"katana":"Катана","shortsword":"Короткий меч","longsword":"Длинный меч (двуручный)","rapier":"Рапира","twinblades":"Парные клинки","steel":"Сталь","ground_slam":"Руна удара по земле","dash_strike":"Руна стремительного удара","forge":"Руническая кузница","ability":"Способность","ability_second":"Вторая способность","forge_weapon":"Оружие","forge_rune":"Руна","forge_result":"Результат","forge_ready":"Руна вплавлена!","forge_mismatch":"Эта руна не подходит к мечу","forge_waiting":"Помести вторую часть","forge_instructions":"Меч + его руна = пробуждённый клинок","katana_rune":"Руна катаны","shortsword_rune":"Руна короткого меча","longsword_rune":"Руна длинного меча","rapier_rune":"Руна рапиры","twinblades_rune":"Руна парных клинков",
+   "tab":"Bladecraft: клинки","heavy":"Сильная атака","dodge":"Уклонение","cat":"Bladecraft","swing":"Взмах клинка","hit":"Удар клинком","parry":"Парирование","dodgeS":"Уклонение","draw":"Клинок достают","sheathe":"Клинок убирают"},
+ "en_us":{"katana":"Katana","shortsword":"Shortsword","longsword":"Longsword (two-handed)","rapier":"Rapier","twinblades":"Twin Blades",
+   "tab":"Bladecraft","heavy":"Heavy attack","dodge":"Dodge","cat":"Bladecraft","swing":"Blade swings","hit":"Blade hits","parry":"Parry","dodgeS":"Dodge","draw":"Blade drawn","sheathe":"Blade sheathed","steel":"Steel","ground_slam":"Ground Slam Rune","dash_strike":"Dash Strike Rune","forge":"Runic Forge","ability":"Ability","ability_second":"Second ability","forge_weapon":"Weapon","forge_rune":"Rune","forge_result":"Result","forge_ready":"Rune bound!","forge_mismatch":"This rune does not match the sword","forge_waiting":"Insert the other piece","forge_instructions":"Sword + matching rune = awakened blade","katana_rune":"Katana Rune","shortsword_rune":"Shortsword Rune","longsword_rune":"Longsword Rune","rapier_rune":"Rapier Rune","twinblades_rune":"Twin Blades Rune"}}
+RECIPES={"katana":([" LS","LSL","PL "],{"L":"leather","S":"bladecraft:steel","P":"stick"}),
+ "shortsword":([" S "," S "," P "],{"S":"bladecraft:steel","P":"stick"}),
+ "longsword":([" S "," S "," I "],{"S":"bladecraft:steel","I":"iron_sword"}),
+ "rapier":(["  S"," SI","PI "],{"S":"bladecraft:steel","I":"iron_ingot","P":"stick"}),
+ "twinblades":(["S S","S S","P P"],{"S":"bladecraft:steel","P":"stick"}),
+ "steel":([" C "," I "," C "],{"I":"iron_ingot","C":"coal"}),
+ "katana_rune":([" A ","SLS"," G "],{"A":"amethyst_shard","S":"bladecraft:steel","L":"leather","G":"gold_nugget"}),
+ "shortsword_rune":([" E "," S "," I "],{"E":"emerald","S":"bladecraft:steel","I":"iron_nugget"}),
+ "longsword_rune":([" D ","SGS"," G "],{"D":"diamond","S":"bladecraft:steel","G":"gold_nugget"}),
+ "rapier_rune":([" L ","CSC"," I "],{"L":"lapis_lazuli","C":"copper_ingot","S":"bladecraft:steel","I":"iron_nugget"}),
+ "twinblades_rune":(["R R"," S ","G G"],{"R":"redstone","S":"bladecraft:steel","G":"gold_nugget"})}
 
 if __name__=="__main__":
     img=Image.new("RGBA",(16,16),(0,0,0,0))
@@ -204,16 +241,173 @@ if __name__=="__main__":
     os.makedirs(os.path.join(ROOT,"assets/bladecraft/textures/item"),exist_ok=True)
     img.save(os.path.join(ROOT,"assets/bladecraft/textures/item/palette.png"))
     for n,fn in SWORDS.items():
-        out(f"assets/bladecraft/models/item/{n}.json",{"gui_light":"front","textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":fn(),"display":display_for(n)})
+        els=fn()
+        assert all(-16<=c<=32 for e in els for c in e["from"]+e["to"]),n
+        out(f"assets/bladecraft/models/item/{n}.json",{"gui_light":"front","textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":els,"display":display(n,els)})
+    for n,fn in EXTRA_MODELS.items():
+        out(f"assets/bladecraft/models/item/{n}.json",{"textures":{"p":"bladecraft:item/palette","particle":"bladecraft:item/palette"},"elements":fn()})
     out("bladecraft/moves.json",build_moves())
-    names={"ru_ru":("Катана","Длинный меч","Рапира","Изогнутый клинок","Bladecraft: клинки"),"en_us":("Katana","Longsword","Rapier","Curved Blade","Bladecraft")}
-    for lang,(a,b,c,e,d) in names.items():
-        out(f"assets/bladecraft/lang/{lang}.json",{"item.bladecraft.katana":a,"item.bladecraft.longsword":b,"item.bladecraft.rapier":c,"item.bladecraft.curved_blade":e,"itemGroup.bladecraft":d,
-            "subtitles.bladecraft.swing":"Взмах клинка" if lang=="ru_ru" else "Blade swings",
-            "subtitles.bladecraft.hit":"Удар клинком" if lang=="ru_ru" else "Blade hits"})
-    for n,pattern in {"katana":["  I"," I ","S  "],"longsword":[" I "," I ","ISI"],"rapier":["  I","GI ","SG "],"curved_blade":[" I ","QI "," S "]}.items():
-        keys={"I":"minecraft:iron_ingot","S":"minecraft:stick","G":"minecraft:gold_ingot","Q":"minecraft:quartz"}
+    for lang,L in LANG.items():
+        d={f"item.bladecraft.{n}":L[n] for n in SWORDS}
+        d["item.bladecraft.steel"] = L["steel"]
+        d.update({"item.bladecraft.ground_slam_rune":L["ground_slam"],"item.bladecraft.dash_strike_rune":L["dash_strike"],
+          **{f"item.bladecraft.{n}_rune":L[f"{n}_rune"] for n in SWORDS}, "block.bladecraft.runic_forge":L["forge"],
+          "itemGroup.bladecraft":L["tab"],"bladecraft.forge.weapon":L["forge_weapon"],"bladecraft.forge.rune":L["forge_rune"],"bladecraft.forge.result":L["forge_result"],"bladecraft.forge.ready":L["forge_ready"],"bladecraft.forge.mismatch":L["forge_mismatch"],"bladecraft.forge.waiting":L["forge_waiting"],"bladecraft.forge.instructions":L["forge_instructions"],"key.bladecraft.heavy":L["heavy"],"key.bladecraft.dodge":L["dodge"],"key.bladecraft.ability":L["ability"],"key.bladecraft.ability_second":L["ability_second"],"key.categories.bladecraft":L["cat"],
+          "subtitles.bladecraft.swing":L["swing"],"subtitles.bladecraft.hit":L["hit"],"subtitles.bladecraft.parry":L["parry"],
+          "subtitles.bladecraft.dodge":L["dodgeS"],"subtitles.bladecraft.draw":L["draw"],"subtitles.bladecraft.sheathe":L["sheathe"]})
+        out(f"assets/bladecraft/lang/{lang}.json",d)
+    out("assets/bladecraft/models/item/steel.json",{"parent":"minecraft:item/generated","textures":{"layer0":"bladecraft:item/steel"}})
+    from PIL import ImageDraw
+    steel=Image.new("RGBA",(16,16),(0,0,0,0))
+    draw=ImageDraw.Draw(steel)
+    # Холодный стальной слиток: более строгая трапециевидная форма,
+    # тёмный графитовый корпус и узкие серебристые фаски.
+    draw.polygon([(3,5),(6,2),(11,2),(14,5),(15,9),(12,12),(4,12),(1,9)], fill=(24,29,37,255))
+    draw.polygon([(4,5),(6,3),(11,3),(13,5),(14,8),(11,10),(5,10),(3,8)], fill=(55,64,76,255))
+    draw.polygon([(5,5),(7,4),(11,4),(12,5),(13,7),(10,9),(5,9),(4,7)], fill=(83,94,108,255))
+    draw.polygon([(6,4),(11,4),(12,5),(8,5),(6,6)], fill=(126,138,151,255))
+    draw.line([(3,6),(5,4),(10,4)], fill=(148,159,171,255), width=1)
+    draw.line([(4,10),(11,10),(13,8)], fill=(38,45,56,255), width=1)
+    draw.point((2,8), fill=(101,112,126,255))
+    steel.save(os.path.join(ROOT,"assets/bladecraft/textures/item/steel.png"))
+
+    os.makedirs(os.path.join(ROOT,"assets/bladecraft/textures/block"), exist_ok=True)
+    # Бок кузницы: многослойная стальная броня, медные крепления и красный жар.
+    side=Image.new("RGBA",(16,16),(0,0,0,255)); sd=ImageDraw.Draw(side)
+    sd.rectangle((0,0,15,15), fill=(25,29,37,255))
+    sd.rectangle((1,1,14,14), fill=(62,69,80,255), outline=(14,17,23,255))
+    sd.rectangle((2,2,13,13), fill=(35,40,50,255))
+    sd.rectangle((3,3,12,12), fill=(50,55,66,255), outline=(126,87,55,255))
+    sd.rectangle((4,4,11,11), fill=(24,25,32,255))
+    sd.rectangle((5,5,10,10), fill=(65,29,30,255), outline=(157,79,49,255))
+    sd.rectangle((6,6,9,9), fill=(158,47,45,255))
+    sd.point((7,7), fill=(255,151,94,255)); sd.point((8,8), fill=(255,194,125,255))
+    sd.line((1,2,1,13), fill=(127,138,151,255)); sd.line((14,2,14,13), fill=(12,15,21,255))
+    for px,py in ((2,2),(13,2),(2,13),(13,13)):
+        sd.point((px,py), fill=(202,151,91,255))
+    sd.line((4,1,11,1), fill=(109,119,132,255)); sd.line((4,14,11,14), fill=(15,18,24,255))
+
+    # Верх: концентрические металлические рамки вокруг рунического ядра.
+    top=Image.new("RGBA",(16,16),(0,0,0,255)); td=ImageDraw.Draw(top)
+    td.rectangle((0,0,15,15), fill=(21,25,33,255))
+    td.rectangle((1,1,14,14), fill=(70,78,89,255), outline=(10,13,18,255))
+    td.rectangle((2,2,13,13), fill=(36,41,51,255), outline=(161,119,73,255))
+    td.rectangle((3,3,12,12), fill=(22,26,34,255), outline=(94,103,116,255))
+    td.line((4,4,11,4), fill=(173,139,92,255)); td.line((4,11,11,11), fill=(116,77,51,255))
+    td.line((4,5,4,10), fill=(139,99,62,255)); td.line((11,5,11,10), fill=(139,99,62,255))
+    td.polygon([(8,5),(10,7),(8,10),(6,8)], fill=(82,38,43,255), outline=(190,89,72,255))
+    td.point((8,7), fill=(255,127,83,255)); td.point((8,8), fill=(255,207,147,255))
+    td.point((5,2), fill=(201,158,99,255)); td.point((10,2), fill=(201,158,99,255))
+
+    bottom=Image.new("RGBA",(16,16),(0,0,0,255)); bd=ImageDraw.Draw(bottom)
+    bd.rectangle((1,1,14,14), fill=(22,26,34,255), outline=(9,11,16,255))
+    bd.rectangle((3,3,12,12), fill=(36,41,50,255), outline=(86,68,56,255))
+    bd.line((4,4,11,4), fill=(65,72,82,255)); bd.line((4,11,11,11), fill=(13,16,21,255))
+
+    trim=Image.new("RGBA",(16,16),(0,0,0,0)); tr=ImageDraw.Draw(trim)
+    tr.rectangle((0,0,15,15), fill=(79,63,48,255), outline=(16,18,23,255))
+    tr.rectangle((2,2,13,13), fill=(151,111,67,255), outline=(46,36,31,255))
+    tr.rectangle((5,5,10,10), fill=(63,71,81,255), outline=(196,149,91,255))
+    tr.point((7,7), fill=(250,195,125,255))
+
+    core=Image.new("RGBA",(16,16),(0,0,0,0)); cr=ImageDraw.Draw(core)
+    cr.polygon([(8,1),(13,5),(12,12),(8,15),(4,12),(3,5)], fill=(49,22,32,255), outline=(196,92,69,255))
+    cr.polygon([(8,3),(11,6),(10,11),(8,13),(6,11),(5,6)], fill=(145,48,49,255), outline=(255,151,95,255))
+    cr.line((8,4,8,11), fill=(255,217,161,255)); cr.point((7,6), fill=(255,244,204,255))
+
+    side.save(os.path.join(ROOT,"assets/bladecraft/textures/block/runic_forge_side.png"))
+    top.save(os.path.join(ROOT,"assets/bladecraft/textures/block/runic_forge_top.png"))
+    bottom.save(os.path.join(ROOT,"assets/bladecraft/textures/block/runic_forge_bottom.png"))
+    trim.save(os.path.join(ROOT,"assets/bladecraft/textures/block/runic_forge_trim.png"))
+    core.save(os.path.join(ROOT,"assets/bladecraft/textures/block/runic_forge_core.png"))
+
+    # Пять отдельных пиктограмм, каждая с собственным знаком оружия.
+    rune_specs={
+      "katana":((44,197,185),"katana"),
+      "shortsword":((105,195,109),"short"),
+      "longsword":((202,157,83),"long"),
+      "rapier":((157,132,224),"rapier"),
+      "twinblades":((221,94,85),"cross"),
+      "ground_slam":((185,75,220),"legacy"),
+      "dash_strike":((40,210,170),"legacy2")
+    }
+    for name,(color,kind) in rune_specs.items():
+        out(f"assets/bladecraft/models/item/{name}_rune.json",{"parent":"minecraft:item/generated","textures":{"layer0":f"bladecraft:item/{name}_rune"}})
+        rune=Image.new("RGBA",(16,16),(0,0,0,0)); rd=ImageDraw.Draw(rune)
+        # Тёмный обсидиановый медальон с металлической окантовкой.
+        rd.polygon([(8,0),(14,3),(15,8),(12,14),(8,16),(4,14),(1,8),(2,3)], fill=(15,19,27,255), outline=(83,91,105,255))
+        rd.polygon([(8,2),(12,4),(13,8),(11,12),(8,14),(5,12),(3,8),(4,4)], fill=(37,44,55,255), outline=(164,128,82,255))
+        rd.line((4,5,7,3), fill=(209,170,113,255)); rd.line((9,3,12,5), fill=(209,170,113,255))
+        rd.point((3,8), fill=(206,169,112,255)); rd.point((12,8), fill=(206,169,112,255))
+        # Внутренний цветной кристалл.
+        rd.polygon([(8,4),(11,7),(8,12),(5,7)], fill=color+(255,), outline=tuple(max(0,c-48) for c in color)+(255,))
+        light=tuple(min(255,c+65) for c in color)+(255,)
+        shadow=tuple(max(0,c-65) for c in color)+(255,)
+        # Силуэт знака различается по типу оружия.
+        if kind == "katana":
+            rd.line((5,5,10,10), fill=(12,20,27,255), width=3)
+            rd.line((5,5,10,10), fill=light, width=1)
+            rd.line((4,6,6,4), fill=(239,235,215,255), width=1)
+            rd.line((9,11,12,8), fill=shadow, width=1)
+        elif kind == "short":
+            rd.line((8,5,8,10), fill=(17,25,29,255), width=3)
+            rd.line((8,5,8,10), fill=light, width=1)
+            rd.line((6,7,10,7), fill=(229,232,210,255), width=1)
+            rd.point((8,4), fill=(244,246,222,255))
+        elif kind == "long":
+            rd.line((8,4,8,11), fill=(20,22,30,255), width=3)
+            rd.line((8,4,8,11), fill=light, width=1)
+            rd.line((5,7,11,7), fill=(245,215,157,255), width=1)
+            rd.line((6,11,10,11), fill=shadow, width=1)
+            rd.point((8,3), fill=(255,241,199,255))
+        elif kind == "rapier":
+            rd.line((8,3,8,11), fill=(16,21,30,255), width=2)
+            rd.line((8,3,8,11), fill=light, width=1)
+            rd.line((5,8,11,6), fill=(238,229,248,255), width=1)
+            rd.line((7,11,9,11), fill=shadow, width=1)
+        elif kind == "cross":
+            rd.line((5,5,11,11), fill=(17,22,29,255), width=3)
+            rd.line((11,5,5,11), fill=(17,22,29,255), width=3)
+            rd.line((5,5,11,11), fill=light, width=1)
+            rd.line((11,5,5,11), fill=(255,197,160,255), width=1)
+            rd.point((8,8), fill=(255,238,206,255))
+        elif kind == "legacy":
+            rd.line((5,9,8,5,11,9), fill=light, width=2)
+            rd.line((5,10,11,10), fill=shadow, width=1)
+        else:
+            rd.line((5,8,8,5,11,8), fill=light, width=2)
+            rd.point((8,10), fill=(247,247,218,255))
+        rd.point((8,13), fill=(232,199,143,255))
+        rune.save(os.path.join(ROOT,"assets/bladecraft/textures/item",f"{name}_rune.png"))
+
+    def block_element(x0,y0,z0,x1,y1,z1,side_ref="side",top_ref="top",bottom_ref="bottom"):
+        faces={}
+        for face in ("north","south","east","west"):
+            faces[face]={"uv":[0,0,16,16],"texture":f"#{side_ref}"}
+        faces["up"]={"uv":[0,0,16,16],"texture":f"#{top_ref}"}
+        faces["down"]={"uv":[0,0,16,16],"texture":f"#{bottom_ref}"}
+        return {"from":[x0,y0,z0],"to":[x1,y1,z1],"faces":faces}
+
+    for n,(pattern,keys) in RECIPES.items():
         out(f"data/bladecraft/recipe/{n}.json",{"type":"minecraft:crafting_shaped","category":"equipment","pattern":pattern,
-            "key":{c:{"item":v} for c,v in keys.items() if any(c in r for r in pattern)},"result":{"id":f"bladecraft:{n}","count":1}})
+            "key":{c:{"item":v if ":" in v else "minecraft:"+v} for c,v in keys.items()},"result":{"id":f"bladecraft:{n}","count":1}})
     out("data/minecraft/tags/item/swords.json",{"values":[f"bladecraft:{n}" for n in SWORDS]})
+    out("assets/bladecraft/blockstates/runic_forge.json",{"variants":{"":{"model":"bladecraft:block/runic_forge"}}})
+    forge_elements=[
+        block_element(1,0,1,15,3,15),
+        block_element(2,3,2,14,11,14),
+        block_element(0,11,0,16,13,16,"side","top","bottom"),
+        block_element(3,13,3,13,15,13,"trim","trim","bottom"),
+        block_element(5,14,5,11,16,11,"core","core","trim"),
+        block_element(2,13,2,4,15,4,"trim","trim","bottom"),
+        block_element(12,13,2,14,15,4,"trim","trim","bottom"),
+        block_element(2,13,12,4,15,14,"trim","trim","bottom"),
+        block_element(12,13,12,14,15,14,"trim","trim","bottom")
+    ]
+    out("assets/bladecraft/models/block/runic_forge.json",{"textures":{"side":"bladecraft:block/runic_forge_side","top":"bladecraft:block/runic_forge_top","bottom":"bladecraft:block/runic_forge_bottom","trim":"bladecraft:block/runic_forge_trim","core":"bladecraft:block/runic_forge_core"},"elements":forge_elements})
+    out("assets/bladecraft/models/item/runic_forge.json",{"parent":"bladecraft:block/runic_forge"})
+    out("assets/bladecraft/models/item/ground_slam_rune.json",{"parent":"minecraft:item/generated","textures":{"layer0":"bladecraft:item/ground_slam_rune"}})
+    out("assets/bladecraft/models/item/dash_strike_rune.json",{"parent":"minecraft:item/generated","textures":{"layer0":"bladecraft:item/dash_strike_rune"}})
+    out("data/bladecraft/recipe/runic_forge.json",{"type":"minecraft:crafting_shaped","pattern":["IFI","BDB","III"],"key":{"I":{"item":"minecraft:iron_ingot"},"F":{"item":"minecraft:flint"},"B":{"item":"minecraft:iron_block"},"D":{"item":"minecraft:diamond"}},"result":{"id":"bladecraft:runic_forge","count":1}})
+    out("data/bladecraft/loot_table/blocks/runic_forge.json",{"type":"minecraft:block","pools":[{"rolls":1.0,"entries":[{"type":"minecraft:item","name":"bladecraft:runic_forge"}]}]})
     out("bladecraft.mixins.json",{"required":True,"package":"dev.bladecraft.mixin","compatibilityLevel":"JAVA_21","client":["PlayerModelMixin","ItemInHandLayerMixin"],"injectors":{"defaultRequire":1}})

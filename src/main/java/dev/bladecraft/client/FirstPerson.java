@@ -3,9 +3,12 @@ package dev.bladecraft.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.bladecraft.Bladecraft;
+import dev.bladecraft.StyleSwordItem;
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -13,20 +16,62 @@ import net.neoforged.neoforge.client.event.RenderHandEvent;
 
 @EventBusSubscriber(modid = Bladecraft.ID, value = Dist.CLIENT)
 public final class FirstPerson {
-    @SubscribeEvent
-    public static void hand(RenderHandEvent event) {
-        var player = Minecraft.getInstance().player;
-        if (player == null || event.getHand() != InteractionHand.MAIN_HAND) return;
-        var swing = ClientCombat.get(player);
-        if (swing == null) return;
-        float[] v = Anim.frame(swing.move.first(), swing.time(event.getPartialTick()));
-        float side = player.getMainArm() == HumanoidArm.RIGHT ? 1 : -1;
-        PoseStack pose = event.getPoseStack();
-        // вращаем вокруг точки, где ванилла держит рукоять
+    private static final float[] ZERO = new float[6];
+
+    /** Вращаем вокруг точки, где ванилла держит рукоять; side = +1 правая рука, -1 левая. */
+    private static void apply(PoseStack pose, float side, float[] v) {
         pose.translate(side * (0.56f + v[0]), -0.52f + v[1], -0.72f + v[2]);
         pose.mulPose(Axis.ZP.rotationDegrees(side * v[5]));
         pose.mulPose(Axis.YP.rotationDegrees(side * v[4]));
         pose.mulPose(Axis.XP.rotationDegrees(v[3]));
         pose.translate(side * -0.56f, 0.52f, 0.72f);
+    }
+
+    @SubscribeEvent
+    public static void hand(RenderHandEvent event) {
+        var mc = Minecraft.getInstance();
+        var player = mc.player;
+        if (player == null || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
+        if (item.sheathes() && !ClientCombat.isDrawn(player)) {
+            event.setCanceled(true);
+            return;
+        }
+        if (event.getHand() == InteractionHand.OFF_HAND) {
+            if (item.bothHands()) event.setCanceled(true); // вторая рука занята мечом
+            return;
+        }
+        if (event.getHand() != InteractionHand.MAIN_HAND) return;
+
+        var swing = ClientCombat.get(player);
+        float side = player.getMainArm() == HumanoidArm.RIGHT ? 1 : -1;
+        float[] mainV = ZERO, offV = ZERO;
+        if (swing != null) {
+            float[] v = Anim.frame(swing.move.first(), swing.time(event.getPartialTick()));
+            if (!swing.move.off() || swing.move.dual()) mainV = v;
+            if (swing.move.off() || swing.move.dual()) offV = v;
+        } else if (item.isTwoHanded() && player.isUsingItem() && item.style().blockFirst() != null) {
+            float k = Mth.clamp((player.getTicksUsingItem() + event.getPartialTick()) / 4f, 0, 1);
+            mainV = new float[6];
+            for (int i = 0; i < 6; i++) mainV[i] = item.style().blockFirst()[i] * k;
+        }
+        PoseStack pose = event.getPoseStack();
+        if (item.isDual()) {
+            // второй клинок пары: ванилла не рисует пустую вторую руку, поэтому рисуем сами, как ванильный предмет
+            pose.pushPose();
+            apply(pose, -side, offV);
+            pose.translate(-side * 0.56f, -0.52f, -0.72f);
+            boolean left = side > 0;
+            mc.getEntityRenderDispatcher().getItemInHandRenderer().renderItem(player, player.getMainHandItem(),
+                    left ? ItemDisplayContext.FIRST_PERSON_LEFT_HAND : ItemDisplayContext.FIRST_PERSON_RIGHT_HAND,
+                    left, pose, event.getMultiBufferSource(), event.getPackedLight());
+            pose.popPose();
+        }
+        float draw = item.sheathes() ? ClientCombat.drawProgress(player) : 1f;
+        if (draw < 1f) {
+            pose.translate(0, 0.28f * (1f - draw), 0.18f * (1f - draw));
+            pose.mulPose(Axis.XP.rotationDegrees(-32f * (1f - draw)));
+        }
+        if (item.styleId().equals("katana")) pose.mulPose(Axis.YP.rotationDegrees(180));
+        apply(pose, side, mainV);
     }
 }

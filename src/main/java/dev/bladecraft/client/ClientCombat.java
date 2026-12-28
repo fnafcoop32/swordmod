@@ -1,13 +1,20 @@
 package dev.bladecraft.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import dev.bladecraft.*;
 import java.util.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -16,72 +23,124 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
+import org.joml.Quaternionf;
 
 @EventBusSubscriber(modid = Bladecraft.ID, value = Dist.CLIENT)
 public final class ClientCombat {
+    public static final int DRAW_TIME = 70;
+
     public static final class Swing {
         public final Styles.Style style;
         public final Styles.Move move;
         public final int index;
         private int age, stop;
         Swing(Styles.Style style, int index) { this.style = style; this.index = index; this.move = style.move(index); }
+        public int age() { return age; }
         /** Время анимации в тиках; во время хитстопа замирает. */
         public float time(float partial) { return Math.min(age + (stop > 0 ? 0 : partial), move.duration()); }
     }
+    public static final class Dodge {
+        public static final int LENGTH = 10;
+        public final float dx, dz;
+        public int age;
+        Dodge(float dx, float dz) { this.dx = dx; this.dz = dz; }
+    }
 
     private static final Map<UUID, Swing> SWINGS = new HashMap<>();
-    private static int comboNext, comboTimer, queued; // queued: 0 нет, 1 лёгкий, 2 тяжёлый
-    private static float shake;
+    private static final Map<UUID, Dodge> DODGES = new HashMap<>();
+    private static final Map<UUID, Integer> DRAWN = new HashMap<>();
+    public static final Stamina.State STAMINA = new Stamina.State();
+    private static int comboNext, comboTimer, queued, parryCooldown, dodgeCooldown; // queued: 0 нет, 1 лёгкий, 2 тяжёлый, 3 парирование
+    private static float shake, fovKick;
 
     public static Swing get(Player player) { return SWINGS.get(player.getUUID()); }
+    public static Dodge dodge(Player player) { return DODGES.get(player.getUUID()); }
 
-    /** Текущая поза: удар или боевая стойка. */
+    /** Меч «обнажён»: идёт удар, парирование, блок или недавно был бой. */
+    public static float drawProgress(Player player) {
+        return Mth.clamp(1f - DRAWN.getOrDefault(player.getUUID(), 0) / (float) DRAW_TIME, 0f, 1f);
+    }
+
+    public static boolean isDrawn(Player player) {
+        return SWINGS.containsKey(player.getUUID()) || DRAWN.getOrDefault(player.getUUID(), 0) > 0
+                || (player.getMainHandItem().getItem() instanceof StyleSwordItem it && it.isTwoHanded() && player.isUsingItem());
+    }
+
+    /** Текущая поза для третьего лица; null — меч не обнажён, руки висят как обычно. */
     public static Styles.Pose pose(Player player, StyleSwordItem item) {
         Swing s = get(player);
         float partial = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
-        return s == null ? item.style().guard() : Anim.pose(s.move.third(), s.time(partial));
+        if (s != null) return Anim.pose(s.move.third(), s.time(partial));
+        if (!isDrawn(player)) return null;
+        if (item.isTwoHanded() && player.isUsingItem() && item.style().block() != null) return item.style().block();
+        return item.style().guard();
     }
 
     public static void remoteSwing(int entityId, int index) {
         var level = Minecraft.getInstance().level;
-        if (level != null && level.getEntity(entityId) instanceof Player p && p.getMainHandItem().getItem() instanceof StyleSwordItem item)
+        if (level != null && level.getEntity(entityId) instanceof Player p && p.getMainHandItem().getItem() instanceof StyleSwordItem item
+                && (index >= -1 || item.style().parry() != null))
             SWINGS.put(p.getUUID(), new Swing(item.style(), index));
     }
 
-    public static void confirmHit(boolean heavy) {
+    public static void remoteDodge(int entityId, float dx, float dz) {
+        var level = Minecraft.getInstance().level;
+        if (level != null && level.getEntity(entityId) instanceof Player p) DODGES.put(p.getUUID(), new Dodge(dx, dz));
+    }
+
+    public static void confirmHit(int kind) {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return;
         Swing s = get(player);
-        if (s != null) s.stop = heavy ? 3 : 1;
-        shake = heavy ? 3.5f : 1.2f;
+        if (s != null) s.stop = kind == 0 ? 1 : 3;
+        shake = kind == 0 ? 1.2f : 3.5f;
+    }
+
+    private static boolean interactable(net.minecraft.world.level.Level level, net.minecraft.core.BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return state.hasProperty(BlockStateProperties.OPEN) || state.hasProperty(BlockStateProperties.POWERED)
+                || state.getBlock() instanceof BedBlock || state.getBlock() instanceof RunicForgeBlock
+                || state.getMenuProvider(level, pos) != null;
     }
 
     @SubscribeEvent
     public static void input(InputEvent.InteractionKeyMappingTriggered event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || !(player.getMainHandItem().getItem() instanceof StyleSwordItem)) return;
-        boolean light = event.isAttack(), heavy = event.isUseItem() && event.getHand() == InteractionHand.MAIN_HAND;
-        if (!light && !heavy) return;
-        // по блокам меч работает как обычно: копать паутину, открывать двери и сундуки
-        if (mc.hitResult != null && mc.hitResult.getType() == HitResult.Type.BLOCK) return;
-        // ПКМ по мирным (торговля, лошадь) и еда/щит во второй руке не перехватываются; по монстрам бьём
-        if (heavy && (mc.hitResult instanceof EntityHitResult hit && !(hit.getEntity() instanceof Enemy)
-                || !player.getOffhandItem().isEmpty())) return;
-        event.setCanceled(true);
-        event.setSwingHand(false);
-        queued = heavy ? 2 : 1;
+        if (player == null || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
+        HitResult hit = mc.hitResult;
+        if (event.isAttack()) {
+            // ломать паутину и бамбук мечом можно как раньше
+            if (hit instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK
+                    && (mc.gameMode.isDestroying() || player.getMainHandItem().getDestroySpeed(mc.level.getBlockState(bh.getBlockPos())) > 1f)) return;
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            queued = 1;
+        } else if (event.isUseItem() && event.getHand() == InteractionHand.MAIN_HAND) {
+            if (item.isTwoHanded()) return; // обычный блок
+            if (!item.bothHands() && !player.getOffhandItem().isEmpty()) return; // щит, еда, факел во второй руке
+            if (hit instanceof EntityHitResult eh && !(eh.getEntity() instanceof Enemy)) return; // торговля, лошади
+            if (hit instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK
+                    && interactable(mc.level, bh.getBlockPos())) return; // двери, сундуки, кнопки
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            queued = 3;
+        }
     }
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || mc.level == null) { SWINGS.clear(); queued = 0; return; }
+        if (player == null || mc.level == null) { SWINGS.clear(); DODGES.clear(); DRAWN.clear(); queued = 0; return; }
         if (mc.isPaused()) return;
         shake *= 0.65f;
+        fovKick *= 0.8f;
+        if (parryCooldown > 0) parryCooldown--;
+        if (dodgeCooldown > 0) dodgeCooldown--;
 
         SWINGS.entrySet().removeIf(e -> {
             Swing s = e.getValue();
@@ -89,26 +148,63 @@ public final class ClientCombat {
             if (p == null || !(p.getMainHandItem().getItem() instanceof StyleSwordItem item) || item.style() != s.style) return true;
             if (s.stop > 0) { s.stop--; return false; }
             s.age++;
-            // свист в момент самого взмаха, а не в начале замаха; играет и для чужих ударов
-            if (s.age == Math.max(1, s.move.hit() - 2))
-                mc.level.playLocalSound(p.getX(), p.getEyeY(), p.getZ(),
-                        ModSounds.get(item.styleId(), s.move.heavy() ? "heavy" : "swing"), SoundSource.PLAYERS,
-                        0.7f, 0.95f + mc.level.random.nextFloat() * 0.1f, false);
-            if (p == player && s.age == Math.max(1, s.move.hit() - 1)) lunge(player, s.move.lunge());
+            if (p == player && s.index != -2 && s.age == Math.max(1, s.move.hit() - 1)) lunge(player, s.move.lunge());
             return s.age >= s.move.duration();
         });
+        DODGES.entrySet().removeIf(e -> {
+            Dodge d = e.getValue();
+            Player p = mc.level.getPlayerByUUID(e.getKey());
+            if (p == null) return true;
+            if (d.age % 2 == 0)
+                mc.level.addParticle(ParticleTypes.CLOUD, p.getX(), p.getY() + 0.1, p.getZ(), -d.dx * 0.05, 0.02, -d.dz * 0.05);
+            return ++d.age >= Dodge.LENGTH;
+        });
+
+        for (Player p : mc.level.players()) {
+            UUID id = p.getUUID();
+            if (!(p.getMainHandItem().getItem() instanceof StyleSwordItem item)) { DRAWN.remove(id); continue; }
+            int d = DRAWN.getOrDefault(id, 0);
+            if (SWINGS.containsKey(id) || (item.isTwoHanded() && p.isUsingItem())) {
+                if (d <= 0) carrySound(p, item, "draw_");
+                d = DRAW_TIME;
+            } else if (d > 0 && --d == 0) carrySound(p, item, "sheathe_");
+            if (d > 0) DRAWN.put(id, d); else DRAWN.remove(id);
+        }
 
         if (comboTimer > 0 && --comboTimer == 0) comboNext = 0;
+
+        boolean holding = player.getMainHandItem().getItem() instanceof StyleSwordItem;
+        while (ClientSetup.HEAVY.consumeClick()) if (holding && mc.screen == null) queued = 2;
+        while (ClientSetup.DODGE.consumeClick()) if (holding && mc.screen == null) tryDodge(player);
+        while (ClientSetup.ABILITY.consumeClick()) if (holding && mc.screen == null) PacketDistributor.sendToServer(new Network.Ability(0));
+        while (ClientSetup.ABILITY_SECOND.consumeClick()) if (holding && mc.screen == null) PacketDistributor.sendToServer(new Network.Ability(1));
+
         if (queued == 0 || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) { queued = 0; return; }
         Swing current = get(player);
         if (current != null && current.age < current.move.cancel()) return; // буфер ввода
-        int index = queued == 2 ? -1 : comboNext % item.style().combo().size();
+        Dodge dodge = DODGES.get(player.getUUID());
+        if (dodge != null && dodge.age < 6) return;
+        if (queued == 3 && parryCooldown > 0) { if (parryCooldown > 6) queued = 0; return; }
+        int q = queued;
         queued = 0;
+        if (player.isUsingItem()) mc.gameMode.releaseUsingItem(player);
+        int index = q == 3 ? -2 : q == 2 ? -1 : comboNext % item.style().combo().size();
         Swing swing = new Swing(item.style(), index);
         SWINGS.put(player.getUUID(), swing);
-        comboNext = index < 0 ? 0 : index + 1;
-        comboTimer = swing.move.duration() + 8;
-        PacketDistributor.sendToServer(new Network.Attack(index));
+        if (q == 3) {
+            parryCooldown = swing.move.duration();
+            PacketDistributor.sendToServer(new Network.Parry());
+        } else {
+            comboNext = index < 0 ? 0 : index + 1;
+            comboTimer = swing.move.duration() + 8;
+            PacketDistributor.sendToServer(new Network.Attack(index));
+        }
+    }
+
+    private static void carrySound(Player p, StyleSwordItem item, String prefix) {
+        if (!item.sheathes()) return;
+        Minecraft.getInstance().level.playLocalSound(p.getX(), p.getY() + 1, p.getZ(), ModSounds.get(prefix + item.styleId()),
+                SoundSource.PLAYERS, 0.8f, 0.95f + p.getRandom().nextFloat() * 0.1f, false);
     }
 
     private static void lunge(LocalPlayer player, float strength) {
@@ -117,11 +213,60 @@ public final class ClientCombat {
         player.setDeltaMovement(player.getDeltaMovement().add(dir.x, 0, dir.z));
     }
 
+    private static void tryDodge(LocalPlayer p) {
+        if (dodgeCooldown > 0 || !p.onGround() || p.isPassenger() || p.isInWater() || p.isSpectator()) return;
+        if (!STAMINA.spend(p.level().getGameTime(), Stamina.DODGE_COST)) return;
+        Vec3 fwd = Vec3.directionFromRotation(0, p.getYRot());
+        Vec3 right = Vec3.directionFromRotation(0, p.getYRot() + 90);
+        Vec3 d = fwd.scale(p.input.forwardImpulse).add(right.scale(-p.input.leftImpulse));
+        d = d.lengthSqr() < 1e-4 ? fwd.scale(-1) : d.normalize(); // без направления — прыжок назад
+        p.setDeltaMovement(d.x * 1.05, 0.12, d.z * 1.05);
+        p.hasImpulse = true;
+        dodgeCooldown = ServerCombat.DODGE_COOLDOWN;
+        DODGES.put(p.getUUID(), new Dodge((float) d.x, (float) d.z));
+        fovKick = 8;
+        PacketDistributor.sendToServer(new Network.Dodge((float) d.x, (float) d.z));
+    }
+
     @SubscribeEvent
     public static void camera(ViewportEvent.ComputeCameraAngles event) {
-        if (shake < 0.05f) return;
         double t = System.nanoTime() / 1.0e7;
-        event.setPitch(event.getPitch() + (float) Math.sin(t * 1.7) * shake * 0.6f);
-        event.setRoll(event.getRoll() + (float) Math.sin(t * 1.1) * shake);
+        if (shake >= 0.05f) {
+            event.setPitch(event.getPitch() + (float) Math.sin(t * 1.7) * shake * 0.6f);
+            event.setRoll(event.getRoll() + (float) Math.sin(t * 1.1) * shake);
+        }
+        LocalPlayer player = Minecraft.getInstance().player;
+        Dodge d = player == null ? null : DODGES.get(player.getUUID());
+        if (d != null) {
+            Vec3 right = Vec3.directionFromRotation(0, player.getYRot() + 90);
+            float side = (float) (d.dx * right.x + d.dz * right.z);
+            float k = Mth.sin(Mth.clamp(d.age / (float) Dodge.LENGTH, 0, 1) * Mth.PI);
+            event.setRoll(event.getRoll() + side * 7f * k);
+        }
+    }
+
+    @SubscribeEvent
+    public static void fov(ViewportEvent.ComputeFov event) {
+        if (fovKick > 0.05f) event.setFOV(event.getFOV() + fovKick);
+    }
+
+    private static float ease(float x) { return x * x * (3 - 2 * x); }
+
+    /** Кувырок: вращаем всю модель игрока вокруг горизонтальной оси, перпендикулярной направлению рывка. */
+    @SubscribeEvent
+    public static void rollPre(RenderPlayerEvent.Pre event) {
+        Dodge d = DODGES.get(event.getEntity().getUUID());
+        if (d == null) return;
+        float progress = Mth.clamp((d.age + event.getPartialTick()) / Dodge.LENGTH, 0, 1);
+        PoseStack ps = event.getPoseStack();
+        ps.pushPose();
+        ps.translate(0, 0.9, 0);
+        ps.mulPose(new Quaternionf().rotationAxis(Mth.TWO_PI * ease(progress), d.dz, 0, -d.dx));
+        ps.translate(0, -0.9, 0);
+    }
+
+    @SubscribeEvent
+    public static void rollPost(RenderPlayerEvent.Post event) {
+        if (DODGES.containsKey(event.getEntity().getUUID())) event.getPoseStack().popPose();
     }
 }

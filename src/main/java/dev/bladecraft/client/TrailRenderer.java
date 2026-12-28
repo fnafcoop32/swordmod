@@ -32,13 +32,16 @@ public final class TrailRenderer {
         for (Player player : mc.level.players()) {
             var swing = ClientCombat.get(player);
             if (swing == null || player.isInvisible()) continue;
-            draw(out, m, player, swing, swing.time(partial), partial, cam);
+            draw(out, m, player, swing, swing.time(partial), partial, cam, false);
+            if (swing.move.dual()) draw(out, m, player, swing, swing.time(partial), partial, cam, true);
         }
         buffers.endBatch(RenderType.lightning());
     }
 
-    private static void draw(VertexConsumer out, Matrix4f m, Player player, ClientCombat.Swing swing, float t, float partial, Vec3 cam) {
+    private static void draw(VertexConsumer out, Matrix4f m, Player player, ClientCombat.Swing swing, float t, float partial, Vec3 cam, boolean mirror) {
         Styles.Move move = swing.move;
+        if (move.trail().type().equals("none")) return;
+        float mir = mirror ? -1 : 1;
         float start = move.hit() - 2, end = move.hit() + 1;
         float head = Math.clamp((t - start) / (end - start), 0, 1);
         float fade = 1 - Math.clamp((t - end) / 4f, 0, 1);
@@ -50,7 +53,7 @@ public final class TrailRenderer {
         Vec3 fwd = Vec3.directionFromRotation(pitch, yaw);
         Vec3 right = Vec3.directionFromRotation(0, yaw + 90);
         Vec3 up = right.cross(fwd).normalize();
-        Vec3 origin = player.getPosition(partial).add(0, player.getEyeHeight() - (first ? 0.25 : 0.45), 0).subtract(cam);
+        Vec3 origin = player.getPosition(partial).add(0, player.getEyeHeight() - (first ? 0.25 : 0.45), 0).subtract(cam).add(right.scale(move.side() * mir));
         int[] c = swing.style.color();
         Styles.Trail tr = move.trail();
 
@@ -60,7 +63,7 @@ public final class TrailRenderer {
             float sa = (float) (i + 1) / SEGMENTS; // яркость растёт к кончику
             int alpha = (int) (200 * sa * fade);
             if (tr.type().equals("thrust")) {
-                Vec3 base = origin.add(right.scale(tr.x())).add(up.scale(tr.y()));
+                Vec3 base = origin.add(right.scale(tr.x() * mir)).add(up.scale(tr.y()));
                 Vec3 p = base.add(fwd.scale(0.8 + a * tr.len())), q = base.add(fwd.scale(0.8 + b * tr.len()));
                 float wa = 0.12f * a / head, wb = 0.12f * b / head;
                 for (Vec3 side : new Vec3[] {up, right}) {
@@ -68,7 +71,7 @@ public final class TrailRenderer {
                     quad(out, m, p.add(side.scale(wa * 0.3)), q.add(side.scale(wb * 0.3)), q.subtract(side.scale(wb * 0.3)), p.subtract(side.scale(wa * 0.3)), WHITE, alpha);
                 }
             } else {
-                double roll = Math.toRadians(tr.roll());
+                double roll = Math.toRadians(mirror ? 180 - tr.roll() : tr.roll());
                 Vec3 side = right.scale(Math.cos(roll)).add(up.scale(Math.sin(roll)));
                 Vec3 da = dir(fwd, side, tr, a), db = dir(fwd, side, tr, b);
                 double mid = tr.r0() + (tr.r1() - tr.r0()) * 0.8;

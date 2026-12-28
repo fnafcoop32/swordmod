@@ -29,6 +29,7 @@ public abstract class PlayerModelMixin<T extends LivingEntity> extends HumanoidM
     private void bladecraft$pose(T entity, float swing, float swingAmount, float age, float headYaw, float headPitch, CallbackInfo ci) {
         if (!(entity instanceof Player player) || !(player.getMainHandItem().getItem() instanceof StyleSwordItem item)) return;
         Styles.Pose p = ClientCombat.pose(player, item);
+        if (p == null) return; // меч не обнажён: руки как в ванилле
         boolean left = player.getMainArm() == HumanoidArm.LEFT;
         float side = left ? -1 : 1;
         ModelPart main = left ? leftArm : rightArm, off = left ? rightArm : leftArm;
@@ -40,11 +41,8 @@ public abstract class PlayerModelMixin<T extends LivingEntity> extends HumanoidM
         leftArm.z = -Mth.sin(bodyYaw) * 5;
         leftArm.x = Mth.cos(bodyYaw) * 5;
         bladecraft$arm(main, p.r(), side, bodyYaw);
-        // Изогнутый клинок одноручный: свободная рука сохраняет обычную анимацию.
-        // Для остальных стилей оставляем прежнюю двухручную стойку.
-        boolean oneHanded = item.styleId().equals("curved_blade");
-        if (!oneHanded && player.getOffhandItem().isEmpty())
-            bladecraft$arm(off, p.l(), side, bodyYaw);
+        // щит или факел во второй руке не трогаем; двуручные и парные клинки используют обе руки
+        if (item.bothHands() || player.getOffhandItem().isEmpty()) bladecraft$arm(off, p.l(), side, bodyYaw);
 
         rightSleeve.copyFrom(rightArm);
         leftSleeve.copyFrom(leftArm);

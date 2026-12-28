@@ -10,15 +10,19 @@ import java.util.Map;
 
 /** Все тайминги и позы лежат в resources/bladecraft/moves.json (генерируется tools/gen_assets.py). */
 public final class Styles {
-    public record Style(int[] color, Pose guard, List<Move> combo, Move heavy) {
-        /** index == -1 означает тяжёлый удар. */
-        public Move move(int index) { return index < 0 ? heavy : combo.get(index % combo.size()); }
+    public record Style(int[] color, Pose guard, Pose block, float[] blockFirst, List<Move> combo, Move heavy, Move parry, Carry carry) {
+        /** -1 тяжёлый удар, -2 парирование, иначе номер в комбо. */
+        public Move move(int index) { return index == -2 ? parry : index < 0 ? heavy : combo.get(index % combo.size()); }
     }
+    /** Где меч лежит, когда его не держат в бою: hand / hip (ножны) / back (спина). t в пикселях тела, r — повороты по порядку. */
+    public record Carry(String mode, float[] t, List<Rot> r, float s) {}
+    public record Rot(String a, float d) {}
     public record Move(int duration, int hit, int cancel, float damage, float reach, float arc,
-                       float lunge, float knockback, Trail trail, List<Pose> third, List<Frame> first, boolean heavy) {}
+                       float lunge, float knockback, Trail trail, List<Pose> third, List<Frame> first,
+                       boolean heavy, boolean off, float side, boolean dual) {}
     public record Trail(String type, float roll, float from, float to, float r0, float r1, float x, float y, float len) {}
-    /** Поза игрока: углы рук и поворот корпуса в градусах. */
-    public record Pose(float t, float[] r, float[] l, float body, float w) {}
+    /** Поза: углы рук (r — ведущая, l — вторая), поворот корпуса, кисть ведущей (w) и второй (w2). */
+    public record Pose(float t, float[] r, float[] l, float body, float w, float w2) {}
     /** Кадр от первого лица: x, y, z, rx, ry, rz. */
     public record Frame(float t, float[] v) {}
 

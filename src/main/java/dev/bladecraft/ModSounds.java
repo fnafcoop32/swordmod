@@ -14,14 +14,14 @@ public final class ModSounds {
     private static final Map<String, DeferredHolder<SoundEvent, SoundEvent>> ALL = new HashMap<>();
 
     static {
-        for (String style : new String[] {"katana", "longsword", "rapier", "curved_blade"})
-            for (String kind : new String[] {"swing", "heavy", "hit", "heavy_hit"}) {
-                String name = style + "_" + kind;
-                ALL.put(name, SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(
-                        ResourceLocation.fromNamespaceAndPath(Bladecraft.ID, name))));
-            }
+        for (String style : new String[] {"katana", "shortsword", "longsword", "rapier", "twinblades"})
+            for (String kind : new String[] {"swing", "heavy", "hit", "heavy_hit"}) reg(style + "_" + kind);
+        for (String extra : new String[] {"parry", "dodge", "draw_katana", "sheathe_katana", "draw_longsword", "sheathe_longsword"}) reg(extra);
     }
-
+    private static void reg(String name) {
+        ALL.put(name, SOUNDS.register(name, () -> SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Bladecraft.ID, name))));
+    }
     static void register(IEventBus bus) { SOUNDS.register(bus); }
-    public static SoundEvent get(String style, String kind) { return ALL.get(style + "_" + kind).get(); }
+    public static SoundEvent get(String name) { return ALL.get(name).get(); }
+    public static SoundEvent get(String style, String kind) { return get(style + "_" + kind); }
 }

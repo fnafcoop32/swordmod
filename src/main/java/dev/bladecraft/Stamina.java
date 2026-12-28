@@ -1,0 +1,22 @@
+package dev.bladecraft;
+
+/** Выносливость считается лениво по игровому времени, поэтому клиент и сервер сходятся без постоянной синхронизации. */
+public final class Stamina {
+    public static final float MAX = 100f, DODGE_COST = 30f, REGEN = 1.6f;
+    public static final int DELAY = 18;
+
+    public static final class State {
+        public float base = MAX;
+        public long regenAt = 0;
+        public float value(long now) { return Math.min(MAX, base + Math.max(0, now - regenAt) * REGEN); }
+        public boolean spend(long now, float cost) {
+            float v = value(now);
+            if (v < cost) return false;
+            base = v - cost;
+            regenAt = now + DELAY;
+            return true;
+        }
+        public void set(float base, long regenAt) { this.base = base; this.regenAt = regenAt; }
+    }
+    private Stamina() {}
+}

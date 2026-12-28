@@ -19,20 +19,6 @@ def whoosh(rng, dur, lo, hi, peak=0.45, q=2.0):
     env = bell * np.minimum(1, p * 20) * np.minimum(1, (1 - p) * 8)
     x = bandpass(rng.standard_normal(len(t)), lo + (hi - lo) * bell, q) * env
     return x / np.abs(x).max()
-def curved_sweep(rng, dur, start_freq, end_freq):
-    """Тональный свист длинного изогнутого клинка с нисходящим металлическим глиссандо."""
-    t = t_(dur)
-    p = t / max(dur, 1e-6)
-    freq = start_freq + (end_freq - start_freq) * np.power(p, 0.82)
-    phase = 2 * np.pi * np.cumsum(freq) / SR
-    tone = np.sin(phase) + 0.28 * np.sin(phase * 2.03 + 0.3)
-    noise = bandpass(rng.standard_normal(len(t)),
-                     900 + 2300 * np.sin(np.pi * p), 3.2)
-    env = np.power(np.maximum(0, np.sin(np.pi * p)), 1.45)
-    x = (tone * 0.24 + noise * 0.76) * env
-    peak = np.abs(x).max()
-    return x / peak if peak > 1e-9 else x
-
 def ring(rng, dur, base, decay):
     t = t_(dur); out = np.zeros(len(t))
     for ratio, amp in ((1, 1), (1.51, .7), (2.32, .5), (3.07, .35), (4.21, .2)):
@@ -60,35 +46,40 @@ def build(style, kind, rng):
         if kind == "heavy": return mix((whoosh(rng, .5, 500*k, 4800*k, .5), 1, 0), (ring(rng, .8, 1900*k, 5), .35, .18))
         if kind == "hit": return mix((thud(rng, .22, 190*k), .8, 0), (ring(rng, .35, 2300*k, 13), .5, 0))
         return mix((thud(rng, .4, 120*k), 1, 0), (ring(rng, .9, 1650*k, 5), .6, 0), (whoosh(rng, .2, 1500, 5000), .4, 0))
+    if style == "shortsword":  # средний, плотный свист и глухой «чок»
+        if kind == "swing": return mix((whoosh(rng, .2, 500*k, 3000*k), 1, 0), (ring(rng, .25, 1500*k, 14), .12, .07))
+        if kind == "heavy": return mix((whoosh(rng, .42, 300*k, 3600*k, .5), 1, 0), (ring(rng, .6, 1100*k, 6), .25, .16))
+        if kind == "hit": return mix((thud(rng, .22, 160*k), .9, 0), (ring(rng, .35, 1400*k, 12), .4, 0))
+        return mix((thud(rng, .45, 100*k), 1, 0), (ring(rng, .8, 950*k, 5), .5, 0), (whoosh(rng, .2, 900, 3500), .3, 0))
+    if style == "twinblades":  # частый двойной звон
+        if kind == "swing": return mix((whoosh(rng, .13, 2200*k, 6500*k, .4, 2.5), 1, 0), (ring(rng, .2, 3800*k, 20), .15, .05))
+        if kind == "heavy": return mix((whoosh(rng, .5, 1200*k, 6500*k, .5, 2.5), 1, 0), (whoosh(rng, .4, 1500*k, 6000*k, .6, 2.5), .7, .1), (ring(rng, .5, 3000*k, 8), .25, .2))
+        if kind == "hit": return mix((thud(rng, .12, 300*k), .6, 0), (ring(rng, .22, 3900*k, 22), .45, 0), (ring(rng, .2, 4700*k, 25), .25, .04))
+        return mix((thud(rng, .3, 200*k), .9, 0), (ring(rng, .5, 3100*k, 9), .55, 0), (ring(rng, .4, 4200*k, 12), .35, .05))
     if style == "longsword":  # низкий тяжёлый гул и лязг
         if kind == "swing": return mix((whoosh(rng, .38, 200*k, 1500*k, .5, 1.6), 1, 0))
         if kind == "heavy": return mix((whoosh(rng, .7, 120*k, 1700*k, .55, 1.8), 1, 0), (ring(rng, .7, 520*k, 6), .15, .32))
         if kind == "hit": return mix((thud(rng, .3, 130*k), 1, 0), (ring(rng, .5, 780*k, 9), .45, 0))
         return mix((thud(rng, .55, 80*k), 1, 0), (ring(rng, 1.1, 430*k, 3.5), .7, 0), (thud(rng, .3, 55), .7, .06))
-    if style == "curved_blade":  # длинный глиссандо и сухой звон широкой кромки
-        if kind == "swing":
-            return mix((curved_sweep(rng, .34, 3900*k, 720*k), 1.0, 0),
-                       (ring(rng, .22, 3050*k, 22), .12, .035))
-        if kind == "heavy":
-            return mix((curved_sweep(rng, .58, 3350*k, 360*k), .9, 0),
-                       (thud(rng, .28, 72*k), .45, .16),
-                       (ring(rng, .62, 640*k, 4.2), .34, .18))
-        if kind == "hit":
-            return mix((thud(rng, .18, 245*k), .72, 0),
-                       (ring(rng, .42, 3150*k, 19), .75, .015))
-        return mix((thud(rng, .42, 62*k), 1.0, 0),
-                   (ring(rng, .92, 520*k, 3.2), .72, .02),
-                   (curved_sweep(rng, .22, 1750*k, 420*k), .32, .04))
     # рапира: короткий хлёсткий свист и лёгкий звон
     if kind == "swing": return mix((whoosh(rng, .15, 1800*k, 6000*k, .4, 3), 1, 0))
     if kind == "heavy": return mix((whoosh(rng, .32, 900*k, 6500*k, .6, 3), 1, 0), (ring(rng, .45, 3300*k, 9), .25, .15))
     if kind == "hit": return mix((thud(rng, .14, 260*k), .7, 0), (ring(rng, .25, 3500*k, 18), .4, 0))
     return mix((thud(rng, .3, 170*k), .9, 0), (ring(rng, .6, 2900*k, 7), .6, 0))
 
+def extra(name, rng):
+    k = rng.uniform(.95, 1.05)
+    if name == "parry":  return mix((thud(rng, .12, 400), .5, 0), (ring(rng, .7, 1750*k, 9), 1, 0), (ring(rng, .5, 2900*k, 14), .6, 0), (whoosh(rng, .1, 3000, 7000), .5, 0))
+    if name == "dodge":  return mix((whoosh(rng, .3, 250*k, 1400*k, .35, 1.3), 1, 0), (whoosh(rng, .22, 800, 2400, .4, 1.5), .35, .03))
+    if name == "draw_katana":     return mix((whoosh(rng, .38, 1800, 7000, .75, 3), 1, 0), (ring(rng, .8, 2700*k, 4.5), .45, .12))
+    if name == "sheathe_katana":  return mix((whoosh(rng, .3, 6500, 1800, .3, 3), .8, 0), (ring(rng, .2, 1900*k, 25), .5, .3), (thud(rng, .08, 500), .6, .31))
+    if name == "draw_longsword":  return mix((whoosh(rng, .5, 700, 2600, .7, 2), 1, 0), (ring(rng, .9, 640*k, 4), .4, .3))
+    if name == "sheathe_longsword": return mix((whoosh(rng, .4, 2400, 700, .3, 2), .9, 0), (thud(rng, .18, 150), .7, .38), (ring(rng, .3, 800*k, 14), .3, .38))
+
 if __name__ == "__main__":
     os.makedirs(os.path.join(ROOT, "sounds"), exist_ok=True)
     rng = np.random.default_rng(7); events = {}; demo = []
-    for style in ("katana", "longsword", "rapier", "curved_blade"):
+    for style in ("katana", "shortsword", "longsword", "rapier", "twinblades"):
         for kind in ("swing", "heavy", "hit", "heavy_hit"):
             names = []
             for v in range(3):
@@ -98,6 +89,14 @@ if __name__ == "__main__":
                 if v == 0: demo += [data, np.zeros(SR // 2)]
             events[f"{style}_{kind}"] = {"subtitle": "subtitles.bladecraft." + ("hit" if "hit" in kind else "swing"), "sounds": names}
         demo.append(np.zeros(SR))
+    for name in ("parry", "dodge", "draw_katana", "sheathe_katana", "draw_longsword", "sheathe_longsword"):
+        names = []
+        for v in range(1 if name.startswith(("draw", "sheathe")) else 3):
+            data = extra(name, rng); fn = f"{name}_{v}"
+            sf.write(os.path.join(ROOT, "sounds", fn + ".ogg"), data, SR, format="OGG", subtype="VORBIS"); names.append("bladecraft:" + fn)
+            if v == 0: demo += [data, np.zeros(SR // 2)]
+        sub = "parry" if name == "parry" else "dodge" if name == "dodge" else name.split("_")[0]
+        events[name] = {"subtitle": "subtitles.bladecraft." + sub, "sounds": names}
     with open(os.path.join(ROOT, "sounds.json"), "w") as f: json.dump(events, f, indent=1)
     os.makedirs("concept", exist_ok=True)
     sf.write("concept/sounds_demo.wav", np.concatenate(demo), SR, subtype="PCM_16")
