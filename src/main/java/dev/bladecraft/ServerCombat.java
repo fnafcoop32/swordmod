@@ -415,7 +415,6 @@ public final class ServerCombat {
         DODGE_READY.put(id, now + DODGE_COOLDOWN);
         Network.DodgeFx fx = new Network.DodgeFx(player.getId(), dx, dz);
         PacketDistributor.sendToPlayersTrackingEntity(player, fx);
-        PacketDistributor.sendToPlayer(player, fx);
         player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
                 ModSounds.get("dodge"), SoundSource.PLAYERS, 0.8f,
                 0.95f + player.getRandom().nextFloat() * 0.1f);
@@ -443,6 +442,7 @@ public final class ServerCombat {
         if (to.lengthSqr() < 1.0e-4 || to.dot(look) < 0.2) return; // парируем только то, что летит спереди
 
         event.setCanceled(true);
+        if (direct instanceof Projectile projectile) projectile.discard();
         PARRY_UNTIL.put(id, 0);
         RIPOSTE_UNTIL.put(id, now + RIPOSTE_TICKS);
         ServerLevel level = player.serverLevel();

@@ -34,14 +34,13 @@ public final class PoiseHud implements LayeredDraw.Layer {
             DISPLAYS.clear();
             return;
         }
+        long now = mc.level.getGameTime();
+        DISPLAYS.entrySet().removeIf(entry -> now - entry.getValue().updatedAt() > 200L);
         if (mc.options.hideGui || !(mc.hitResult instanceof EntityHitResult hit)
                 || !(hit.getEntity() instanceof Mob mob) || !mob.isAlive()) return;
 
         Display display = DISPLAYS.get(mob.getId());
         if (display == null) return;
-
-        long now = mc.level.getGameTime();
-        DISPLAYS.entrySet().removeIf(entry -> now - entry.getValue().updatedAt() > 200L);
         long recoveryTicks = Math.max(0L, now - display.updatedAt() - REGEN_DELAY);
         float value = Math.min(MAX_POISE, display.value() + recoveryTicks * REGEN_PER_TICK);
         if (value >= MAX_POISE) {

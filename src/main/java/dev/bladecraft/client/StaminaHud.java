@@ -13,6 +13,12 @@ public final class StaminaHud implements LayeredDraw.Layer {
     private static float lastObserved = Stamina.MAX;
     private static long lastWorldTick = Long.MIN_VALUE;
 
+    public static void reset() {
+        lastChangeTick = Long.MIN_VALUE;
+        lastObserved = Stamina.MAX;
+        lastWorldTick = Long.MIN_VALUE;
+    }
+
     @Override
     public void render(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();

@@ -127,6 +127,8 @@ public final class ClientCombat {
     public static final Stamina.State STAMINA = new Stamina.State();
     private static int comboNext, comboTimer, queued, parryCooldown, dodgeCooldown; // queued: 0 нет, 1 лёгкий, 2 тяжёлый, 3 парирование
     private static float shake, fovKick;
+    private static net.minecraft.client.multiplayer.ClientLevel lastLevel;
+    private static UUID lastLocalPlayer;
 
     public static Swing get(Player player) { return SWINGS.get(player.getUUID()); }
     public static Dodge dodge(Player player) { return DODGES.get(player.getUUID()); }
@@ -249,7 +251,24 @@ public final class ClientCombat {
     public static void tick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || mc.level == null) { SWINGS.clear(); DODGES.clear(); DRAWN.clear(); SHEATHING.clear(); queued = 0; return; }
+        if (player == null || mc.level == null) {
+            SWINGS.clear(); DODGES.clear(); DRAWN.clear(); SHEATHING.clear();
+            queued = 0; comboNext = 0; comboTimer = 0;
+            parryCooldown = 0; dodgeCooldown = 0; shake = 0; fovKick = 0;
+            lastLevel = null; lastLocalPlayer = null;
+            STAMINA.set(Stamina.MAX, 0L);
+            StaminaHud.reset();
+            return;
+        }
+        if (lastLevel != mc.level || !player.getUUID().equals(lastLocalPlayer)) {
+            SWINGS.clear(); DODGES.clear(); DRAWN.clear(); SHEATHING.clear();
+            queued = 0; comboNext = 0; comboTimer = 0;
+            parryCooldown = 0; dodgeCooldown = 0; shake = 0; fovKick = 0;
+            STAMINA.set(Stamina.MAX, mc.level.getGameTime());
+            StaminaHud.reset();
+            lastLevel = mc.level;
+            lastLocalPlayer = player.getUUID();
+        }
         if (mc.isPaused()) return;
         shake *= 0.65f;
         fovKick *= 0.8f;
