@@ -77,7 +77,7 @@ public final class AbilityAnimations {
     /** Starts the weapon-specific attack, heavy swing or parry clip. */
     public static boolean playSwing(Player player, StyleSwordItem item, int index, boolean wasDrawn, boolean twoHanded) {
         String style = item.styleId();
-        String grip = twoHanded ? "_2h" : "_1h";
+        String grip = item.isDual() ? "" : (twoHanded ? "_2h" : "_1h");
         String animation;
         // Sheathed weapons use a grip-matched draw-and-strike clip, not just a
         // normal swing from a blade that was still hidden on the hip/back.
